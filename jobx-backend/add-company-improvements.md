@@ -331,6 +331,27 @@ prove itself first.
 >   never start a browser. Off means JS-only pages are unreadable; nothing
 >   else changes.
 > - Playwright Java is pinned to **1.63.0**.
+> - **Fixed 2026-11-08: a static "no openings" verdict no longer skips the
+>   render at discovery.** Thoughtworks' static shell carries a filter
+>   empty-state ("We do not have any open positions for the filters you've
+>   selected") beside a "Loading" placeholder; it was offered as a 0-role
+>   STATIC board while the rendered page lists 44 jobs. Discovery now renders
+>   NO_OPENINGS pages too (rendered jobs win; otherwise the cheap STATIC
+>   verdict stays), and `PageSignals.saysNoOpenings` ignores phrases scoped to
+>   a filter or search. Scheduler reads are unchanged (stored mode, no fallback).
+> - **Also fixed 2026-11-08:**
+>   - A rendered SNIFF that already failed is not retried by the CRAWL step
+>     (resolver and `BoardRedetector`), so a user waits for one render, not two.
+>   - A detail page robots.txt refuses is never requested; the posting is kept
+>     without a description instead of being "retried next cycle" forever, and
+>     doesn't count against `max-detail-fetches`.
+>   - robots.txt follows RFC 9309 for errors: 4xx allows everything, **5xx or
+>     429 disallows everything** (cached 1h, not 24h). No answer at all
+>     (timeout) still allows. Read via the new `SafeUrlFetcher.fetchStatus`,
+>     which keeps the final status.
+>   - robots.txt is re-checked on the URL a page was finally served from
+>     (static and rendered reads, render(), detail pages), so a redirect can't
+>     land the crawler on a disallowed path.
 > - **Residual, accepted:** DNS rebinding on the recurring CUSTOM fetch, the
 >   same residual `SafeUrlFetcher` already documents. The browser route
 >   re-checks each request's host, but a host can resolve differently

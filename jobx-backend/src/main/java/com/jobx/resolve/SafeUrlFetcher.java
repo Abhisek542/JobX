@@ -132,6 +132,26 @@ public class SafeUrlFetcher {
      * @throws UnsafeUrlException under exactly the same conditions as {@link #fetch}
      */
     public Optional<FetchedPage> fetchPage(String url) {
+        return follow(url)
+                .filter(served -> served.status() >= 200 && served.status() < 300 && served.body() != null)
+                .map(served -> new FetchedPage(served.finalUri(), served.body()));
+    }
+
+    /**
+     * As {@link #fetchPage}, but a non-2xx answer is returned with its status
+     * instead of being folded into "empty". For callers whose rules depend on
+     * the status, such as robots.txt (RFC 9309: a 4xx means "no rules", a 5xx
+     * means "assume everything is disallowed"). Empty still means no answer at
+     * all: a network error, a timeout, or a redirect we won't follow.
+     *
+     * @throws UnsafeUrlException under exactly the same conditions as {@link #fetch}
+     */
+    public Optional<StatusPage> fetchStatus(String url) {
+        return follow(url).map(served -> new StatusPage(served.status(), served.body()));
+    }
+
+    /** The final answer after following redirects by hand, re-checking every hop. */
+    private Optional<Served> follow(String url) {
         URI current = parse(url);
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             try {
@@ -159,9 +179,8 @@ public class SafeUrlFetcher {
             if (response == null) {
                 return Optional.empty();
             }
-            if (response.location() == null) {
-                URI servedFrom = current;
-                return Optional.ofNullable(response.body()).map(body -> new FetchedPage(servedFrom, body));
+            if (!response.redirect()) {
+                return Optional.of(new Served(current, response.status(), response.body()));
             }
 
             Optional<URI> next = nextHop(current, response.location());
@@ -205,15 +224,17 @@ public class SafeUrlFetcher {
                 .exchangeToMono(response -> {
                     // 3xx is handled here rather than by the client, so the next
                     // hop can be re-checked before it is requested.
+                    int status = response.statusCode().value();
                     if (response.statusCode().is3xxRedirection()) {
                         String location = response.headers().asHttpHeaders().getFirst(HttpHeaders.LOCATION);
                         return response.releaseBody()
-                                .then(Mono.just(new Response(null, location)));
+                                .then(Mono.just(new Response(status, null, location, true)));
                     }
                     if (!response.statusCode().is2xxSuccessful()) {
-                        return response.releaseBody().then(Mono.empty());
+                        return response.releaseBody().then(Mono.just(new Response(status, null, null, false)));
                     }
-                    return response.bodyToMono(String.class).map(body -> new Response(body, null));
+                    return response.bodyToMono(String.class)
+                            .map(body -> new Response(status, body, null, false));
                 })
                 .block(responseTimeout.plusSeconds(2));
     }
@@ -266,8 +287,16 @@ public class SafeUrlFetcher {
     public record FetchedPage(URI finalUri, String body) {
     }
 
-    /** Body or redirect target — exactly one is set. */
-    private record Response(String body, String location) {
+    /** A final (non-redirect) answer: its status, and its body when it was a 2xx. */
+    public record StatusPage(int status, String body) {
+    }
+
+    /** Where the redirect chain ended, and what was answered there. */
+    private record Served(URI finalUri, int status, String body) {
+    }
+
+    /** One exchange: a redirect (with its target) or a final answer. */
+    private record Response(int status, String body, String location, boolean redirect) {
     }
 
     /** The URL is one Jobx will not request at all. Surfaces to the user as a 400. */

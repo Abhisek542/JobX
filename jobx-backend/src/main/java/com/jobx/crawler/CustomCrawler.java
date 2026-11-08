@@ -110,6 +110,9 @@ public class CustomCrawler {
         } catch (SafeUrlFetcher.UnsafeUrlException e) {
             return Outcome.of(Status.UNSAFE, uri.get());
         }
+        if (page.isPresent() && !robotsTxt.isAllowed(page.get().finalUri())) {
+            return Outcome.of(Status.ROBOTS_DISALLOWED, page.get().finalUri());
+        }
         Outcome staticOutcome = page
                 .map(p -> analyse(p.finalUri(), p.body(), CrawlMode.STATIC))
                 .orElse(Outcome.of(Status.UNREACHABLE, uri.get()));
@@ -138,7 +141,7 @@ public class CustomCrawler {
         if (rendered == null) {
             return withRenderFallback(staticOutcome, page.finalUri().toString(), lane);
         }
-        if (staticOutcome.status() != Status.NOTHING_RECOGNISED) {
+        if (!worthRendering(staticOutcome)) {
             return staticOutcome;
         }
         return fromRender(staticOutcome, rendered);
@@ -160,7 +163,8 @@ public class CustomCrawler {
         if (!browserRenderer.isEnabled() || !robotsTxt.isAllowed(pageUri)) {
             return Optional.empty();
         }
-        return browserRenderer.render(pageUri.toString(), lane);
+        return browserRenderer.render(pageUri.toString(), lane)
+                .filter(rendered -> robotsTxt.isAllowed(rendered.finalUri()));
     }
 
     /**
@@ -184,12 +188,18 @@ public class CustomCrawler {
                 return Outcome.of(Status.UNSAFE, uri.get());
             }
             return browserRenderer.render(url, lane)
-                    .map(r -> analyse(r.finalUri(), r.html(), CrawlMode.RENDER))
+                    .map(r -> robotsTxt.isAllowed(r.finalUri())
+                            ? analyse(r.finalUri(), r.html(), CrawlMode.RENDER)
+                            : Outcome.of(Status.ROBOTS_DISALLOWED, r.finalUri()))
                     .orElse(Outcome.of(Status.UNREACHABLE, uri.get()));
         }
         try {
+            // A redirect can land on a path robots.txt refuses, so the rules
+            // are checked again where the page was actually served from.
             return safeUrlFetcher.fetchPage(url)
-                    .map(p -> analyse(p.finalUri(), p.body(), CrawlMode.STATIC))
+                    .map(p -> robotsTxt.isAllowed(p.finalUri())
+                            ? analyse(p.finalUri(), p.body(), CrawlMode.STATIC)
+                            : Outcome.of(Status.ROBOTS_DISALLOWED, p.finalUri()))
                     .orElse(Outcome.of(Status.UNREACHABLE, uri.get()));
         } catch (SafeUrlFetcher.UnsafeUrlException e) {
             return Outcome.of(Status.UNSAFE, uri.get());
@@ -197,17 +207,29 @@ public class CustomCrawler {
     }
 
     /**
+     * Whether robots.txt lets us read a posting's detail page. A refusal is
+     * permanent as far as one cycle can tell, so the caller keeps the posting
+     * without a description instead of retrying it forever. Never throws.
+     */
+    public boolean isDetailAllowed(String url) {
+        Optional<URI> uri = parse(url);
+        return uri.isPresent() && robotsTxt.isAllowed(uri.get());
+    }
+
+    /**
      * A posting's detail page, fetched plainly (never rendered: that would cost
-     * a browser per posting). Empty when robots.txt refuses it or it can't be
-     * fetched.
+     * a browser per posting). Empty when robots.txt refuses it (check
+     * {@link #isDetailAllowed} first to tell that apart), or it can't be
+     * fetched, including a redirect onto a path robots.txt refuses.
      */
     public Optional<Document> fetchDetail(String url) {
-        Optional<URI> uri = parse(url);
-        if (uri.isEmpty() || !robotsTxt.isAllowed(uri.get())) {
+        if (!isDetailAllowed(url)) {
             return Optional.empty();
         }
         try {
-            return safeUrlFetcher.fetchPage(url).map(p -> Jsoup.parse(p.body(), p.finalUri().toString()));
+            return safeUrlFetcher.fetchPage(url)
+                    .filter(p -> robotsTxt.isAllowed(p.finalUri()))
+                    .map(p -> Jsoup.parse(p.body(), p.finalUri().toString()));
         } catch (SafeUrlFetcher.UnsafeUrlException e) {
             return Optional.empty();
         }
@@ -230,12 +252,31 @@ public class CustomCrawler {
     }
 
     /**
-     * Render only when the static read recognised nothing; a page that already
-     * showed jobs, said it has none, or put up a bot wall is not re-read in a
-     * browser. The render's verdict wins only when it found something.
+     * Whether a static verdict is worth a second look in a browser. A page that
+     * already showed jobs, or put up a bot wall, is not re-read.
+     *
+     * "No openings" IS re-read: a JavaScript-built page often ships its
+     * empty-state text ("We do not have any open positions…") in the static
+     * shell, next to a "Loading" placeholder, and fills the list in later
+     * (Thoughtworks, measured 2026-11-08: static NO_OPENINGS, rendered 44
+     * jobs). Trusting the static text there would watch a hiring company as a
+     * healthy empty board forever. This only costs a render at discovery time;
+     * the scheduler reads a board in the mode stored when it was added.
+     */
+    private static boolean worthRendering(Outcome staticOutcome) {
+        return switch (staticOutcome.status()) {
+            case NOTHING_RECOGNISED, UNREACHABLE, NO_OPENINGS -> true;
+            default -> false;
+        };
+    }
+
+    /**
+     * Render when the static read found no jobs (see {@link #worthRendering}).
+     * The render's verdict wins only when it found something the static read
+     * didn't.
      */
     private Outcome withRenderFallback(Outcome staticOutcome, String url, BrowserRenderer.Lane lane) {
-        if (staticOutcome.status() != Status.NOTHING_RECOGNISED && staticOutcome.status() != Status.UNREACHABLE) {
+        if (!worthRendering(staticOutcome)) {
             return staticOutcome;
         }
         if (!browserRenderer.isEnabled()) {
@@ -258,6 +299,11 @@ public class CustomCrawler {
             return Outcome.of(Status.ROBOTS_DISALLOWED, finalUri);
         }
         Outcome renderedOutcome = analyse(finalUri, rendered.html(), CrawlMode.RENDER);
+        if (staticOutcome.status() == Status.NO_OPENINGS && renderedOutcome.status() != Status.JOBS) {
+            // The render confirmed (or couldn't improve on) "no openings": keep
+            // the static verdict, so the board is polled with a cheap GET.
+            return staticOutcome;
+        }
         if (renderedOutcome.isWatchable() || renderedOutcome.status() == Status.BOT_PROTECTED) {
             return renderedOutcome;
         }

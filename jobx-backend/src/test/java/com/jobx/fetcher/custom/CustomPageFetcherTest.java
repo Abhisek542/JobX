@@ -37,11 +37,18 @@ class CustomPageFetcherTest {
         final List<String> detailCalls = new ArrayList<>();
         final Set<String> failing;
         final String detailHtml;
+        /** Detail URLs robots.txt refuses; everything else is allowed. */
+        Set<String> robotsRefused = Set.of();
 
         CountingFetcher(CustomCrawler crawler, int cap, Set<String> failing, String detailHtml) {
             super(crawler, cap);
             this.failing = failing;
             this.detailHtml = detailHtml;
+        }
+
+        @Override
+        boolean detailAllowed(String url) {
+            return !robotsRefused.contains(url);
         }
 
         @Override
@@ -160,6 +167,23 @@ class CustomPageFetcherTest {
         assertEquals(List.of(), fetcher.toJobs(company(CrawlMode.STATIC), List.of(listed(1)), filter));
         assertEquals(List.of(), fetcher.toJobs(company(CrawlMode.STATIC), List.of(listed(1)), filter));
         assertEquals(1, fetcher.detailCalls.size());
+    }
+
+    @Test
+    void aRobotsRefusedDetailPageKeepsThePostingWithoutADescription() {
+        CountingFetcher fetcher = new CountingFetcher(crawler, 1, Set.of(), DETAIL);
+        fetcher.robotsRefused = Set.of(BOARD + "/jobs/1");
+
+        List<Job> jobs = fetcher.toJobs(company(CrawlMode.STATIC), List.of(listed(1), listed(2)), FetchFilter.none());
+
+        assertEquals(2, jobs.size(), "the refused posting is not skipped forever");
+        Job refused = jobs.get(0);
+        assertEquals("Engineer 1", refused.getTitle());
+        assertEquals(BOARD + "/jobs/1", refused.getApplyUrl());
+        assertNull(refused.getDescription());
+        assertNotNull(jobs.get(1).getDescription());
+        // Never requested, and it didn't use up the cap of 1: posting 2 still got its detail call.
+        assertEquals(List.of(BOARD + "/jobs/2"), fetcher.detailCalls);
     }
 
     @Test

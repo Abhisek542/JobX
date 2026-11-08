@@ -542,7 +542,7 @@ class CompanyResolverTest {
         verify(safeUrlFetcher, never()).fetchPage(startsWith("mailto:"));
         // PR E: nothing native was found, so the crawl step asked robots.txt
         // (once, cached) before reading the pages already fetched above.
-        verify(safeUrlFetcher).fetch("https://acme.com/robots.txt");
+        verify(safeUrlFetcher).fetchStatus("https://acme.com/robots.txt");
         verifyNoMoreInteractions(safeUrlFetcher);
     }
 
@@ -815,8 +815,8 @@ class CompanyResolverTest {
     @Test
     void robotsTxtCanStopTheCrawl() {
         serve("https://acme.example/careers", FixtureSupport.fixture("custom/static-listing.html"));
-        when(safeUrlFetcher.fetch("https://acme.example/robots.txt"))
-                .thenReturn(Optional.of("User-agent: *\nDisallow: /careers\n"));
+        when(safeUrlFetcher.fetchStatus("https://acme.example/robots.txt"))
+                .thenReturn(Optional.of(new SafeUrlFetcher.StatusPage(200, "User-agent: *\nDisallow: /careers\n")));
 
         ResolveResponse response = resolver.resolve(user, URL, "https://acme.example/careers");
 
@@ -840,5 +840,24 @@ class CompanyResolverTest {
 
         assertTrue(response.candidates().isEmpty());
         verifyNoInteractions(safeUrlFetcher);
+    }
+
+    /** A failed rendered SNIFF is not retried by the crawl step: the user waits for one render, not two. */
+    @Test
+    void aFailedRenderIsNotRetriedByTheCrawlStep() {
+        serve("https://acme.example/careers",
+                "<!doctype html><html><head><title>Careers</title></head><body><div id=\"root\"></div></body></html>");
+        com.jobx.crawler.BrowserRenderer renderer = mock(com.jobx.crawler.BrowserRenderer.class);
+        when(renderer.isEnabled()).thenReturn(true);
+        when(renderer.render(anyString(), any())).thenReturn(Optional.empty());
+        CompanyResolver rendering = new CompanyResolver(companyRepository, watchedCompanyRepository, jobRepository,
+                fetcherRegistry, safeUrlFetcher, boardProbe, follower,
+                new com.jobx.crawler.CustomCrawler(safeUrlFetcher, new com.jobx.crawler.RobotsTxt(safeUrlFetcher), renderer),
+                4, 3, 8);
+
+        ResolveResponse response = rendering.resolve(user, URL, "https://acme.example/careers");
+
+        assertTrue(response.candidates().isEmpty());
+        verify(renderer, times(1)).render(anyString(), any());
     }
 }

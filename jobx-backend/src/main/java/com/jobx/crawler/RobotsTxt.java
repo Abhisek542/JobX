@@ -22,9 +22,20 @@ import java.util.regex.Pattern;
  * not checked here.
  *
  * The file is fetched through {@link SafeUrlFetcher} like every other CUSTOM
- * request, and cached for 24 hours per scheme + host. A missing or unreadable
- * robots.txt means "allowed", which is what the standard says for a 4xx and is
- * the only workable reading of a timeout.
+ * request, and cached for 24 hours per scheme + host. What the answer means
+ * follows RFC 9309 section 2.3.1:
+ * <ul>
+ *   <li>2xx: the rules in the file;</li>
+ *   <li>4xx (no robots.txt): everything is allowed;</li>
+ *   <li>5xx or 429 (the server is failing): everything is disallowed. That
+ *       verdict is cached for only {@link #ERROR_TTL}, so a site that was down
+ *       for a few minutes is not refused for a whole day;</li>
+ *   <li>no answer at all (timeout, network error, a redirect we won't follow):
+ *       allowed. The RFC would have us disallow here too, but that would turn
+ *       every slow robots.txt into a FAILED board; the page fetch that follows
+ *       goes through the same guard and fails on its own if the site is
+ *       really down.</li>
+ * </ul>
  *
  * Matching follows RFC 9309: the group naming our product token ("jobx") wins
  * over {@code *}; consecutive {@code User-agent} lines share one group; the
@@ -40,6 +51,9 @@ public class RobotsTxt {
 
     private static final Duration TTL = Duration.ofHours(24);
 
+    /** How long a "server error, so disallow everything" verdict is trusted. */
+    static final Duration ERROR_TTL = Duration.ofHours(1);
+
     private final SafeUrlFetcher safeUrlFetcher;
     private final Clock clock;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
@@ -53,7 +67,11 @@ public class RobotsTxt {
         this.clock = clock;
     }
 
-    private record Cached(Rules rules, Instant fetchedAt) {
+    private record Cached(Rules rules, Instant expiresAt) {
+    }
+
+    /** Rules plus how long to keep them. */
+    private record Loaded(Rules rules, Duration ttl) {
     }
 
     /** Whether the site's robots.txt lets JobX fetch this URL. Never throws. */
@@ -65,8 +83,9 @@ public class RobotsTxt {
                 + (uri.getPort() == -1 ? "" : ":" + uri.getPort());
         Instant now = clock.instant();
         Cached cached = cache.get(origin);
-        if (cached == null || cached.fetchedAt().isBefore(now.minus(TTL))) {
-            cached = new Cached(load(origin), now);
+        if (cached == null || !now.isBefore(cached.expiresAt())) {
+            Loaded loaded = load(origin);
+            cached = new Cached(loaded.rules(), now.plus(loaded.ttl()));
             cache.put(origin, cached);
         }
         String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
@@ -76,20 +95,36 @@ public class RobotsTxt {
         return cached.rules().allows(path);
     }
 
-    private Rules load(String origin) {
+    private Loaded load(String origin) {
+        Optional<SafeUrlFetcher.StatusPage> answer;
         try {
-            Optional<String> body = safeUrlFetcher.fetch(origin + "/robots.txt");
-            return body.map(text -> Rules.parse(text, AGENT)).orElse(Rules.ALLOW_ALL);
+            answer = safeUrlFetcher.fetchStatus(origin + "/robots.txt");
         } catch (RuntimeException e) {
             log.debug("robots.txt for {} unreadable, treating as allow-all: {}", origin, e.toString());
-            return Rules.ALLOW_ALL;
+            return new Loaded(Rules.ALLOW_ALL, TTL);
         }
+        if (answer.isEmpty()) {
+            return new Loaded(Rules.ALLOW_ALL, TTL);
+        }
+        int status = answer.get().status();
+        if (status >= 500 || status == 429) {
+            log.info("robots.txt for {} answered {}: treating the site as disallowed for {}",
+                    origin, status, ERROR_TTL);
+            return new Loaded(Rules.DISALLOW_ALL, ERROR_TTL);
+        }
+        if (status >= 200 && status < 300 && answer.get().body() != null) {
+            return new Loaded(Rules.parse(answer.get().body(), AGENT), TTL);
+        }
+        return new Loaded(Rules.ALLOW_ALL, TTL);
     }
 
     /** The rules that apply to one user agent. Pure, so it is tested on text directly. */
     record Rules(List<Rule> rules) {
 
         static final Rules ALLOW_ALL = new Rules(List.of());
+
+        /** An empty pattern matches every path, so this refuses everything. */
+        static final Rules DISALLOW_ALL = new Rules(List.of(new Rule(false, Pattern.compile(""), 0)));
 
         record Rule(boolean allow, Pattern pattern, int length) {
         }
