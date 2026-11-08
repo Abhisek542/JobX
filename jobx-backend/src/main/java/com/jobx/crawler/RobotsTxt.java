@@ -2,6 +2,7 @@ package com.jobx.crawler;
 
 import com.jobx.resolve.SafeUrlFetcher;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
@@ -44,6 +45,7 @@ public class RobotsTxt {
     private final Clock clock;
     private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
+    @Autowired
     public RobotsTxt(SafeUrlFetcher safeUrlFetcher) {
         this(safeUrlFetcher, Clock.systemUTC());
     }
