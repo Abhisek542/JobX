@@ -73,6 +73,90 @@
   --r-md: 12px;
   --r-lg: 14px;
   --r-xl: 18px;
+
+  /* --------------------------------------------- landing page (_landing.scss) */
+  --lp-serif: 'Instrument Serif', Georgia, serif;
+  --lp-mono: 'JetBrains Mono', ui-monospace, Menlo, monospace;
+  --lp-ok: #0b7a55;
+  --lp-ok-wash: #dcf7ec;
+  --lp-warn: #8a5a00;
+  --lp-bad: #be123c;
+  --lp-pulse: #34d399;
+  --lp-cta-grad: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  --lp-cta-glow: 0 14px 34px rgba(124, 58, 237, 0.4);
+  --lp-cta-glow-hover: 0 18px 40px rgba(124, 58, 237, 0.55);
+  --lp-solid: #7c3aed;
+  --lp-solid-ink: #ffffff;
+  --lp-solid-ring: rgba(124, 58, 237, 0.15);
+  --lp-solid-ring-strong: rgba(124, 58, 237, 0.25);
+  --lp-solid-halo: rgba(124, 58, 237, 0.35);
+  --lp-accent: #a78bfa;
+  --lp-rail-grad: linear-gradient(90deg, #7c3aed, #a78bfa);
+  --lp-meter-grad: linear-gradient(90deg, #8b5cf6, #c4b5fd);
+  --lp-receipt: #fdfcff;
+  --lp-light-btn: #ffffff;
+  --lp-light-btn-ink: #5b21b6;
+  --lp-hover-wash: rgba(0, 0, 0, 0.08);
+  /* always-dark surfaces: the clock tile, the promises band, the footer */
+  --lp-night: #0b0f22;
+  --lp-night-2: #070a17;
+  --lp-night-line: #1f2844;
+  --lp-night-text: #f4f5ff;
+  --lp-night-muted: #9aa5c2;
+  --lp-night-faint: #67728f;
+  --lp-night-brand: #c4b5fd;
+  --lp-night-ring: #4c3a99;
+  --lp-night-glow: rgba(124, 58, 237, 0.35);
+  --lp-clock-bg: #16132b;
+  --lp-clock-line: #16132b;
+  --lp-clock-body: #b9b4d6;
+  --lp-dial-on: #a78bfa;
+  --lp-dial-off: #2a2550;
+  --lp-toast-bg: #16132b;
+  /* the closing band */
+  --lp-closing-grad: linear-gradient(135deg, #6d28d9, #3b1a8a);
+  --lp-closing-ink: #ffffff;
+  --lp-closing-soft: #e4dcff;
+  --lp-closing-orb: rgba(255, 255, 255, 0.18);
+  /* freshness days, newest → oldest */
+  --lp-day-1: #6d28d9;
+  --lp-day-2: #7c3aed;
+  --lp-day-3: #8b5cf6;
+  --lp-day-4: #a78bfa;
+  --lp-day-5: #b9a4ff;
+  --lp-day-6: #c9b8ff;
+  --lp-day-ink: #ffffff;
+  --lp-day-ink-dark: #16132b;
+  /* hero + nav: follow the theme */
+  --lp-hero-bg: radial-gradient(900px 600px at 78% 45%, rgba(124, 58, 237, 0.16), transparent 65%),
+    linear-gradient(180deg, #ffffff, #f3effd);
+  --lp-hero-text: #16132b;
+  --lp-hero-muted: #5f5b7a;
+  --lp-hero-faint: #938fab;
+  --lp-hero-brand: #6d28d9;
+  --lp-hero-line: #e6e3f2;
+  --lp-hero-good: #0b7a55;
+  --lp-hero-nav: rgba(255, 255, 255, 0.85);
+  --lp-hero-ticker: #f3effd;
+  --lp-hero-cta-bg: #16132b;
+  --lp-hero-cta-ink: #ffffff;
+  --lp-hero-underline: #c9b8ff;
+  --lp-radar-ring: rgba(124, 58, 237, 0.22);
+  --lp-radar-axis: rgba(124, 58, 237, 0.1);
+  --lp-radar-sweep: conic-gradient(
+    from -70deg,
+    transparent 0deg,
+    rgba(124, 58, 237, 0.05) 20deg,
+    rgba(139, 92, 246, 0.32) 70deg,
+    transparent 70.5deg
+  );
+  --lp-radar-core: #6d28d9;
+  --lp-radar-core-ink: #ffffff;
+  --lp-radar-core-glow: rgba(124, 58, 237, 0.45);
+  --lp-radar-blip: #8b5cf6;
+  --lp-catch-bg: rgba(255, 255, 255, 0.96);
+  --lp-catch-line: #c9b8ff;
+  --lp-catch-shadow: 0 24px 60px rgba(40, 24, 110, 0.18);
 }
 
 :root[data-theme='dark'] {
@@ -123,4 +207,43 @@
   --hero-bg: linear-gradient(180deg, #0b0f22, #070a17);
   --hero-glow: rgba(124, 58, 237, 0.3);
   --hero-glow-2: rgba(124, 58, 237, 0.14);
+
+  --lp-ok: #34d399;
+  --lp-ok-wash: #0f3a2f;
+  --lp-warn: #f5b942;
+  --lp-bad: #fb7185;
+  --lp-receipt: #10162a;
+  --lp-hover-wash: rgba(255, 255, 255, 0.1);
+  --lp-clock-bg: #1a1540;
+  --lp-clock-line: #2c2270;
+  --lp-day-ink-dark: #16132b;
+  --lp-hero-bg: radial-gradient(900px 600px at 78% 45%, rgba(124, 58, 237, 0.32), transparent 65%),
+    linear-gradient(180deg, #0b0f22, #070a17);
+  --lp-hero-text: #f4f5ff;
+  --lp-hero-muted: #9aa5c2;
+  --lp-hero-faint: #67728f;
+  --lp-hero-brand: #c4b5fd;
+  --lp-hero-line: #1f2844;
+  --lp-hero-good: #34d399;
+  --lp-hero-nav: rgba(8, 11, 23, 0.78);
+  --lp-hero-ticker: #070a17;
+  --lp-hero-cta-bg: #f4f5ff;
+  --lp-hero-cta-ink: #16132b;
+  --lp-hero-underline: #4c3a99;
+  --lp-radar-ring: rgba(167, 139, 250, 0.2);
+  --lp-radar-axis: rgba(167, 139, 250, 0.12);
+  --lp-radar-sweep: conic-gradient(
+    from -70deg,
+    transparent 0deg,
+    rgba(124, 58, 237, 0.12) 20deg,
+    rgba(167, 139, 250, 0.55) 70deg,
+    transparent 70.5deg
+  );
+  --lp-radar-core: #f4f5ff;
+  --lp-radar-core-ink: #6d28d9;
+  --lp-radar-core-glow: rgba(196, 181, 253, 0.9);
+  --lp-radar-blip: #a78bfa;
+  --lp-catch-bg: rgba(14, 19, 37, 0.94);
+  --lp-catch-line: #4c3a99;
+  --lp-catch-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
 }
