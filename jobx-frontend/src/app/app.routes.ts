@@ -1,11 +1,21 @@
 import { Routes } from '@angular/router';
-import { authGuard, guestGuard } from './core/guards/auth.guard';
+import { authGuard, guestGuard, guestMatch } from './core/guards/auth.guard';
 
 /**
  * /dashboard is the focused feed and the default redirect (uiux_plan.md §6).
- * Everything except the two auth pages sits behind authGuard and inside the shell.
+ * Everything except the landing page and the two auth pages sits behind
+ * authGuard and inside the shell.
  */
 export const routes: Routes = [
+  {
+    // Signed-out visitors get the landing page at `/`; guestMatch lets a
+    // signed-in user fall through to the shell's redirect to /dashboard.
+    path: '',
+    pathMatch: 'full',
+    canMatch: [guestMatch],
+    title: 'JobX · See the role before the rush',
+    loadComponent: () => import('./features/landing/landing.page').then((m) => m.LandingPage),
+  },
   {
     path: 'login',
     canActivate: [guestGuard],
