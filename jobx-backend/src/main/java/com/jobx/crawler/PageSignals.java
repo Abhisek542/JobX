@@ -41,9 +41,28 @@ public final class PageSignals {
     private PageSignals() {
     }
 
-    /** The page's visible text says it has no open roles. */
+    /**
+     * What follows a "no openings" phrase when it is a search or filter's
+     * empty state ("…for the filters you've selected", "…matching your
+     * search"), which says nothing about whether the company is hiring.
+     * Only within the same sentence: "No open positions. Search our blog…"
+     * is still a page that says it isn't hiring.
+     */
+    private static final Pattern FILTER_QUALIFIER = Pattern.compile(
+            "^[^.!?]{0,25}\\b(filters?|search(es)?|criteria|selected|selection|match(es|ing)?|quer(y|ies))\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /** The page's visible text says it has no open roles (not just none matching a filter). */
     public static boolean saysNoOpenings(Document doc) {
-        return NO_OPENINGS.matcher(visibleText(doc)).find();
+        String text = visibleText(doc);
+        var matcher = NO_OPENINGS.matcher(text);
+        while (matcher.find()) {
+            String after = text.substring(matcher.end(), Math.min(text.length(), matcher.end() + 60));
+            if (!FILTER_QUALIFIER.matcher(after).find()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

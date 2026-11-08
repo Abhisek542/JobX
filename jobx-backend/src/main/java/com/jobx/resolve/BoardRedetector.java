@@ -76,8 +76,9 @@ public class BoardRedetector {
     private record PageLook(Optional<BoardRef> nativeBoard,
                             Optional<SafeUrlFetcher.FetchedPage> page,
                             List<SafeUrlFetcher.FetchedPage> hops,
-                            BrowserRenderer.Rendered rendered) {
-        static final PageLook NOTHING = new PageLook(Optional.empty(), Optional.empty(), List.of(), null);
+                            BrowserRenderer.Rendered rendered,
+                            boolean renderTried) {
+        static final PageLook NOTHING = new PageLook(Optional.empty(), Optional.empty(), List.of(), null, false);
     }
 
     private final CompanyRepository companyRepository;
@@ -289,8 +290,10 @@ public class BoardRedetector {
             }
         }
         BrowserRenderer.Rendered rendered = null;
+        boolean renderTried = false;
         if (refs.stream().noneMatch(ref -> isCandidate(ref, current)) && customCrawler.canRender()
                 && PageSignals.looksJsDriven(Jsoup.parse(page.get().body(), page.get().finalUri().toString()))) {
+            renderTried = true;
             rendered = customCrawler.render(page.get().finalUri(), BrowserRenderer.Lane.BACKGROUND).orElse(null);
             if (rendered != null) {
                 refs.addAll(AtsUrlParser.findAll(rendered.html()));
@@ -306,10 +309,10 @@ public class BoardRedetector {
                 break;
             }
             if (hasLiveRoles(ref)) {
-                return new PageLook(Optional.of(ref), page, hops, rendered);
+                return new PageLook(Optional.of(ref), page, hops, rendered, renderTried);
             }
         }
-        return new PageLook(Optional.empty(), page, hops, rendered);
+        return new PageLook(Optional.empty(), page, hops, rendered, renderTried);
     }
 
     /** The careers page itself, then its one-hop pages, read by the crawler. */
@@ -318,7 +321,10 @@ public class BoardRedetector {
             return Optional.empty();
         }
         List<CustomCrawler.Outcome> outcomes = new ArrayList<>();
-        outcomes.add(customCrawler.discover(look.page().get(), look.rendered(), BrowserRenderer.Lane.BACKGROUND));
+        // A render that already failed above is not retried here: one look, one render.
+        outcomes.add(look.renderTried() && look.rendered() == null
+                ? customCrawler.discoverStatic(look.page().get())
+                : customCrawler.discover(look.page().get(), look.rendered(), BrowserRenderer.Lane.BACKGROUND));
         for (SafeUrlFetcher.FetchedPage hop : look.hops()) {
             outcomes.add(customCrawler.discoverStatic(hop));
         }

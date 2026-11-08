@@ -44,6 +44,8 @@ import java.util.Optional;
  *    postings the {@link FetchFilter} doesn't know yet, at most
  *    {@code jobx.crawler.max-detail-fetches} per cycle. A failed or deferred
  *    detail skips the posting so the next cycle retries it, as on Workable.
+ *    A detail page robots.txt refuses is never requested: that posting is
+ *    kept with only what the list page carried (no description).
  *
  * The external id is a hash of the posting's canonical URL (or of title +
  * location when a JSON-LD block has no URL), so it is stable across cycles and
@@ -90,6 +92,7 @@ public class CustomPageFetcher implements AtsFetcher {
         int detailCalls = 0;
         int deferred = 0;
         int skipped = 0;
+        int robotsRefused = 0;
 
         for (ExtractedJob posting : extracted) {
             String externalId = externalId(posting);
@@ -112,7 +115,13 @@ public class CustomPageFetcher implements AtsFetcher {
             job.setPlatformPostedAt(posting.postedAt());
 
             String description = posting.description();
-            if (description == null && posting.url() != null) {
+            if (description == null && posting.url() != null && !detailAllowed(posting.url())) {
+                // robots.txt refuses the detail page. Retrying next cycle would
+                // meet the same answer forever and the posting would never
+                // appear, so it is kept with what the list page carried. It
+                // costs no detail call and does not count against the cap.
+                robotsRefused++;
+            } else if (description == null && posting.url() != null) {
                 if (detailCalls >= maxDetailFetches) {
                     deferred++;
                     continue; // next cycle; the posting is still unknown then
@@ -144,9 +153,14 @@ public class CustomPageFetcher implements AtsFetcher {
         }
 
         log.info("Translated {} new jobs for {} (CUSTOM, {} detail calls, {} deferred to next cycle, "
-                        + "{} skipped pending retry)",
-                results.size(), company.getDisplayName(), detailCalls, deferred, skipped);
+                        + "{} skipped pending retry, {} kept without a description by robots.txt)",
+                results.size(), company.getDisplayName(), detailCalls, deferred, skipped, robotsRefused);
         return results;
+    }
+
+    /** Whether robots.txt allows the detail page. Package-private seam for tests. */
+    boolean detailAllowed(String url) {
+        return crawler.isDetailAllowed(url);
     }
 
     /** The per-posting detail fetch. Package-private seam so tests can count calls. */

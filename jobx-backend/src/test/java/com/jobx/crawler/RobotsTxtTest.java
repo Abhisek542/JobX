@@ -64,21 +64,21 @@ class RobotsTxtTest {
     @Test
     void aMissingOrUnreadableRobotsTxtAllowsAndIsCachedPerOrigin() {
         SafeUrlFetcher fetcher = mock(SafeUrlFetcher.class);
-        when(fetcher.fetch("https://acme.example/robots.txt")).thenReturn(Optional.empty());
-        when(fetcher.fetch("https://broken.example/robots.txt")).thenThrow(new RuntimeException("boom"));
+        when(fetcher.fetchStatus("https://acme.example/robots.txt")).thenReturn(Optional.empty());
+        when(fetcher.fetchStatus("https://broken.example/robots.txt")).thenThrow(new RuntimeException("boom"));
         RobotsTxt robots = new RobotsTxt(fetcher);
 
         assertTrue(robots.isAllowed(URI.create("https://acme.example/careers")));
         assertTrue(robots.isAllowed(URI.create("https://acme.example/jobs")));
         assertTrue(robots.isAllowed(URI.create("https://broken.example/careers")));
-        verify(fetcher, times(1)).fetch("https://acme.example/robots.txt");
+        verify(fetcher, times(1)).fetchStatus("https://acme.example/robots.txt");
     }
 
     @Test
     void theCacheExpiresAfterADay() {
         SafeUrlFetcher fetcher = mock(SafeUrlFetcher.class);
-        when(fetcher.fetch("https://acme.example/robots.txt"))
-                .thenReturn(Optional.of("User-agent: *\nDisallow: /careers\n"))
+        when(fetcher.fetchStatus("https://acme.example/robots.txt"))
+                .thenReturn(Optional.of(new SafeUrlFetcher.StatusPage(200, "User-agent: *\nDisallow: /careers\n")))
                 .thenReturn(Optional.empty());
         AtomicReference<Instant> now = new AtomicReference<>(Instant.parse("2026-11-01T00:00:00Z"));
         Clock clock = new Clock() {
@@ -97,5 +97,48 @@ class RobotsTxtTest {
     @Test
     void aUrlWithNoHostIsRefused() {
         assertFalse(new RobotsTxt(mock(SafeUrlFetcher.class)).isAllowed(URI.create("mailto:a@b.c")));
+    }
+
+    private static final class MutableClock extends Clock {
+        Instant now = Instant.parse("2026-11-01T00:00:00Z");
+        @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+        @Override public Clock withZone(ZoneId zone) { return this; }
+        @Override public Instant instant() { return now; }
+    }
+
+    @Test
+    void aServerErrorDisallowsEverythingButOnlyBriefly() {
+        SafeUrlFetcher fetcher = mock(SafeUrlFetcher.class);
+        when(fetcher.fetchStatus("https://acme.example/robots.txt"))
+                .thenReturn(Optional.of(new SafeUrlFetcher.StatusPage(503, null)))
+                .thenReturn(Optional.of(new SafeUrlFetcher.StatusPage(404, null)));
+        MutableClock clock = new MutableClock();
+        RobotsTxt robots = new RobotsTxt(fetcher, clock);
+        URI careers = URI.create("https://acme.example/careers");
+
+        assertFalse(robots.isAllowed(careers), "RFC 9309: a 5xx robots.txt means complete disallow");
+        clock.now = clock.now.plus(Duration.ofMinutes(30));
+        assertFalse(robots.isAllowed(careers), "still within the error TTL");
+        clock.now = clock.now.plus(Duration.ofMinutes(31));
+        assertTrue(robots.isAllowed(careers), "re-asked after an hour; a 404 allows everything");
+        verify(fetcher, times(2)).fetchStatus("https://acme.example/robots.txt");
+    }
+
+    @Test
+    void tooManyRequestsCountsAsAServerError() {
+        SafeUrlFetcher fetcher = mock(SafeUrlFetcher.class);
+        when(fetcher.fetchStatus("https://acme.example/robots.txt"))
+                .thenReturn(Optional.of(new SafeUrlFetcher.StatusPage(429, null)));
+
+        assertFalse(new RobotsTxt(fetcher).isAllowed(URI.create("https://acme.example/careers")));
+    }
+
+    @Test
+    void aClientErrorAllowsEverything() {
+        SafeUrlFetcher fetcher = mock(SafeUrlFetcher.class);
+        when(fetcher.fetchStatus("https://acme.example/robots.txt"))
+                .thenReturn(Optional.of(new SafeUrlFetcher.StatusPage(403, null)));
+
+        assertTrue(new RobotsTxt(fetcher).isAllowed(URI.create("https://acme.example/careers")));
     }
 }

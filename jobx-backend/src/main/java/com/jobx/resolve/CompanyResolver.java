@@ -221,6 +221,7 @@ public class CompanyResolver {
         Optional<SafeUrlFetcher.FetchedPage> page = safeUrlFetcher.fetchPage(url);
         List<SafeUrlFetcher.FetchedPage> hops = List.of();
         BrowserRenderer.Rendered rendered = null;
+        boolean renderTried = false;
         if (page.isPresent()) {
             SniffResult sniffed = sniff(user, page.get().body());
             if (!sniffed.candidates().isEmpty()) {
@@ -248,6 +249,7 @@ public class CompanyResolver {
             // Atlan/FamPay case). Only for pages that look JS-driven: a render
             // costs a Chromium page load while the user waits.
             if (looksJsDriven(page.get())) {
+                renderTried = true;
                 rendered = customCrawler.render(page.get().finalUri(), BrowserRenderer.Lane.INTERACTIVE).orElse(null);
                 if (rendered != null) {
                     SniffResult renderedSniff = sniff(user, rendered.html());
@@ -270,7 +272,7 @@ public class CompanyResolver {
         // 4. CRAWL (PR E) — no native board anywhere, so read the jobs off the
         // company's own page. Last on purpose: a native API always beats
         // crawling.
-        return crawl(user, page.get(), hops, rendered, platformHint);
+        return crawl(user, page.get(), hops, rendered, renderTried, platformHint);
     }
 
     /**
@@ -279,11 +281,20 @@ public class CompanyResolver {
      * becomes a CUSTOM candidate whose token is that page's canonical URL. The
      * pasted page saying "no open roles" is offered too, as an empty board:
      * the user named this page as the company's careers page, and it says so.
+     *
+     * {@code renderTried} with a null {@code rendered} means the rendered SNIFF
+     * already asked the browser for this page and got nothing (timeout, crash,
+     * refusal). Asking again would make the user wait a second
+     * {@code interactive-wait-ms} for what is very likely the same answer, so
+     * the landing page is then judged on its static HTML alone.
      */
     private ResolveResponse crawl(User user, SafeUrlFetcher.FetchedPage landing,
                                   List<SafeUrlFetcher.FetchedPage> hops,
-                                  BrowserRenderer.Rendered rendered, AtsPlatform platformHint) {
-        CustomCrawler.Outcome landingOutcome = customCrawler.discover(landing, rendered, BrowserRenderer.Lane.INTERACTIVE);
+                                  BrowserRenderer.Rendered rendered, boolean renderTried,
+                                  AtsPlatform platformHint) {
+        CustomCrawler.Outcome landingOutcome = renderTried && rendered == null
+                ? customCrawler.discoverStatic(landing)
+                : customCrawler.discover(landing, rendered, BrowserRenderer.Lane.INTERACTIVE);
         if (landingOutcome.status() == CustomCrawler.Status.JOBS) {
             return new ResolveResponse(List.of(crawlCandidate(user, landingOutcome)), platformHint);
         }
