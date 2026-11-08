@@ -73,6 +73,16 @@ public class SafeUrlFetcher {
     private static final int MAX_BODY_BYTES = 2 * 1024 * 1024;
 
     /**
+     * Netty's default of 8 KB for the whole response header block is too small
+     * for real careers sites: Accenture sends a single 8.7 KB
+     * Content-Security-Policy line, and the fetch failed with "HTTP header is
+     * larger than 8192 bytes" before the body was read. 64 KB covers large CSPs
+     * and cookie sets while still bounding what a hostile server can make us
+     * buffer.
+     */
+    static final int MAX_HEADER_BYTES = 64 * 1024;
+
+    /**
      * Some careers sites serve a bot-flavoured page — or a 403 — to a client
      * with no User-Agent. Identifying as a browser is about getting the same
      * HTML a user would see, not about hiding: the fetch happens once, on that
@@ -96,6 +106,7 @@ public class SafeUrlFetcher {
                 .followRedirect(false)
                 .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, connectTimeoutMs)
                 .responseTimeout(this.responseTimeout)
+                .httpResponseDecoder(spec -> spec.maxHeaderSize(MAX_HEADER_BYTES))
                 .doOnConnected(conn -> conn.addHandlerLast(
                         new ReadTimeoutHandler(responseTimeoutMs, TimeUnit.MILLISECONDS)));
 
