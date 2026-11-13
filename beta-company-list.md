@@ -1,0 +1,160 @@
+# Beta company list: replace "Add company" with "Choose companies"
+
+> **Status (2026-11-13): planned, not implemented.** Nothing has been built yet. Next step: test the companies the user provides one at a time (see "Candidate companies" at the end), then add the ones that pass to the list.
+
+## Context
+For the beta, users should watch only companies we have checked, not add their own. Live checks on 2026-11-13 confirmed 22 Indian companies (Accenture included) as real, correctly identified, and fetching. Everything to do with add-company (resolver, smart crawler, URL mode, the 712-line `add-company-modal.ts`) **stays in the codebase untouched**. It is switched off by one config flag and comes back later. More companies will join the list in batches, after each one is tested.
+
+The existing design already supports this:
+- Since V4, a `companies` row is a shared board.
+- `POST /watchlist` with an existing platform and token joins that row with no ATS probe and backfills its jobs.
+- `FetchScheduler` only polls companies that have an ACTIVE watcher, so listing a company costs nothing until someone picks it.
+
+## The list (22)
+These tokens are copied exactly from the DB; case matters. Display names are corrected in the migration.
+
+| Display name | Platform | Token |
+|---|---|---|
+| PhonePe | SMARTRECRUITERS | PHONEPELIMITED |
+| Freshworks | SMARTRECRUITERS | Freshworks |
+| Bosch | SMARTRECRUITERS | BoschGroup |
+| Accenture | WORKDAY | accenture/wd103/AccentureCareers |
+| Paytm | LEVER | paytm |
+| Meesho | LEVER | meesho |
+| CRED | LEVER | cred |
+| Zeta | LEVER | zeta |
+| Sprinto | LEVER | Sprinto |
+| FamPay | LEVER | fampay |
+| MindTickle | LEVER | mindtickle |
+| Netomi | LEVER | netomi |
+| Razorpay | GREENHOUSE | razorpaysoftwareprivatelimited |
+| Groww | GREENHOUSE | groww |
+| GitLab | GREENHOUSE | gitlab |
+| Mixpanel | GREENHOUSE | mixpanel |
+| Crunchyroll | GREENHOUSE | crunchyroll |
+| Thoughtworks | GREENHOUSE | thoughtworks |
+| Apna | WORKABLE | apna |
+| Atlan | ASHBY | atlan |
+| Aspora | ASHBY | Aspora |
+| Notion | ASHBY | notion |
+
+## Backend (`jobx-backend`)
+
+### 1. `V12__featured_companies.sql`
+- `ALTER TABLE companies ADD COLUMN featured BOOLEAN NOT NULL DEFAULT false;`
+- Upsert the 22 companies, using the same pattern as `db/seed/company-catalog.sql`:
+  `INSERT INTO companies (id, ats_platform, board_token, display_name, created_at, featured) VALUES (gen_random_uuid(), …, NOW(), true) … ON CONFLICT (ats_platform, board_token) DO UPDATE SET featured = true, display_name = EXCLUDED.display_name;`
+- The upsert works on any database. On a fresh one it inserts the rows; on this one it flags them and renames them (Grow→Groww, cred→CRED, paytm→Paytm, Gitlab→GitLab, etc.).
+
+### 2. `V13__remove_unlisted_watches.sql`
+This is the "remove them" decision, kept in its own file because it deletes user data.
+- First delete matches for every watch on a non-featured company: `DELETE FROM matches m USING watched_companies w JOIN companies c ON c.id = w.company_id WHERE NOT c.featured AND m.user_id = w.user_id AND m.company_id = w.company_id;`. This mirrors what `WatchlistController.remove()` does through `matchRepository.deleteByUserAndCompany`.
+- Then delete those watch rows: `DELETE FROM watched_companies w USING companies c WHERE c.id = w.company_id AND NOT c.featured;`.
+- Company rows and jobs stay in place, as the existing remove path leaves them; they become unwatched and are no longer polled.
+- Locally this hits about 6 watches: the BambooHR `accenture` board, Deloitte6, and 3 JazzHR boards. The rule is generic, so it also cleans any other environment it runs in.
+
+### 3. Config flag
+In `application.yml`:
+```yaml
+jobx:
+  catalog:
+    curated: true   # beta: users choose from featured companies only; false = old add-company flow
+```
+
+### 4. Entity and repository
+- `Company.java`: add `@Column(nullable=false) private boolean featured;`.
+- `CompanyRepository`: add `List<Company> findByFeaturedTrueOrderByDisplayNameAsc();`.
+
+### 5. `GET /companies/catalog`
+In `CompanyController`:
+- It returns `CatalogResponse(boolean curated, List<CatalogCompanyResponse> companies)`.
+- Each `CatalogCompanyResponse` is `(UUID companyId, String companyName, AtsPlatform atsPlatform, String boardToken, boolean alreadyWatched)`, the same shape as `CompanySearchResponse`.
+- `alreadyWatched` is filled from `WatchedCompanyRepository.findByUser(user)`.
+- The endpoint only reads the database; it makes no network calls.
+- The frontend reads `curated` here, so the config flag is the single source of truth.
+
+### 6. Gates in `WatchlistController` (only when `curated`)
+- Read the flag with **field** injection: `@Value("${jobx.catalog.curated:false}") private boolean curated;`. The six existing controller tests build the controller by constructor, so they still compile and run in open mode with no changes.
+- Rejected requests return 403 with a clear message: "During the beta you can watch companies from the list".
+- `POST /watchlist` (`add`): before calling `getOrCreateCompany`, look the company up with the existing `findCompany(platform, token)`. If it's missing or not featured, return 403. Featured companies already exist as rows, so no `validateBoard` ATS call ever happens.
+- `POST /watchlist/resolve`, `GET /watchlist/resolve/catalog/{id}` and `POST /watchlist/{id}/move` return 403. This closes the network, crawler and SSRF paths while the beta runs.
+- These stay open: `GET /watchlist`, `PATCH` (pause), `DELETE`, `POST /{id}/fetch`, `POST /watchlist/unsupported` (the new "Request a company" link uses it) and `GET /companies/search`.
+- `BoardRedetector` still runs. A move proposal on a featured company tells *us* a board needs updating; the banner for it is hidden in the UI.
+
+## Frontend (`jobx-frontend`)
+
+### 7. Models and API
+- `core/models/watchlist.model.ts`: add `CatalogResponse` and `CatalogCompany`.
+- `core/api/watchlist.api.ts`: add `catalog()` for `GET /companies/catalog`.
+
+### 8. `core/services/catalog.store.ts` (new, small)
+- Signals: `curated`, `companies` and `loaded`, plus `load()`.
+- It is loaded in `app-shell.ts` next to the existing `watchlist.load()` call (around line 76) and reset on sign-out, the same way other stores are reset (see `session-reset.spec.ts`).
+
+### 9. `shared/overlays/choose-companies-modal.ts` (new)
+- Wraps `OverlayShell`, the same way `filter-profile-modal.ts` does.
+- A client-side filter box sits above a grid of company cards. Each card shows `CompanyLogo`, the name and the platform label (`PLATFORM_LABEL`).
+- Cards are multi-select. Companies the user already watches show "Watching" and can't be selected.
+- The footer button "Watch N companies" calls the existing `WatchlistStore.add()` once per selected company, one after another. When all are done it shows a success toast through `ToastService` and closes. If one add fails, the others still go ahead and the toast lists the ones that failed.
+- Unwatching stays on the Watchlist page, which already has a remove confirmation that warns the user's matches will be deleted.
+- A "Can't find your company? Request it" input calls `WatchlistApi.reportUnsupported({ query, mode: 'NAME' })` and shows a thank-you toast. These requests feed the next batch of companies.
+
+### 10. Wiring
+- `app-shell.ts` (around line 57): when `addCompanyOpen()` is true, render `<app-choose-companies-modal>` if `catalog.curated()`, otherwise the existing `<app-add-company-modal>` unchanged.
+- The buttons stay where they are. Their label comes from the store ("Choose companies" when curated, "Add company" otherwise) in `action-bar.ts`, `sidebar.ts`, `watchlist.page.ts`, `match-feed.ts` (empty state) and `watchlist-health-card.ts`.
+- `watchlist.page.ts`: hide the move banner (`moveBannerCopy`) when curated.
+
+### 11. Landing copy
+- `features/landing/landing.page.ts`, around line 186: change "Type a company's name, or paste its careers page…" to beta wording, for example "Pick from companies Jobx already watches. More added every week."
+- Also check the `boardList` / "CAREERS PAGES" strings around line 349.
+- Copy changes only; the demo visuals stay.
+
+## Adding more companies later
+For each batch:
+1. **Test locally in open mode.** Set `jobx.catalog.curated: false` locally (env var `JOBX_CATALOG_CURATED=false`). Add the company through the old Add-company flow, which shows real job titles to confirm the board belongs to the right company, as the earlier "Porter" mix-up showed. Then let one fetch cycle run and check the feed.
+2. Check how many roles it posted in the last 6 days. Jobs older than 6 days are deleted, so a company that rarely posts gives an empty feed.
+3. Add a migration `V1x__featured_companies_batch_N.sql` with the same upsert as step 1, and ship it. Taking a company off the list is `UPDATE companies SET featured=false …`, plus the V13-style cleanup if its watches should go too.
+4. Use the requests stored in `unsupported_board_requests` to choose what goes in the next batch.
+
+## Tests
+- **Backend:**
+  - New `WatchlistControllerCuratedTest`: set `curated=true` with `ReflectionTestUtils.setField` and check that adding a non-featured or unknown board gives 403 with no `validateBoard` call, that adding a featured one works, and that resolve, resolve-catalog and move give 403.
+  - New `CompanyControllerCatalogTest` for the catalog endpoint, including `alreadyWatched`.
+  - All existing tests should pass unchanged.
+- **Frontend:** a spec for the chooser covering the filter, the disabled state for watched companies, sequential adds with a partial failure, and the request link. Also add the catalog store to the session-reset spec.
+
+## Verification
+1. `cd jobx-backend && ./mvnw test`, then start the app. Flyway applies V12 and V13.
+2. Check the data with SQL:
+   - `SELECT count(*) FROM companies WHERE featured` returns 22.
+   - No `watched_companies` row points at a non-featured company.
+   - Display names are corrected.
+3. Run the frontend (`npm test` and `ng serve`) and sign in as a test user:
+   - The "Choose companies" modal lists 22 companies.
+   - Pick 3 that nobody watches yet (for example Notion, Atlan and Apna). Within one fetch cycle or a manual "Check now", jobs appear in the feed.
+   - Already-watched companies show "Watching".
+   - The request link creates an `unsupported_board_requests` row.
+4. Send `POST /watchlist` with a non-featured token (for example `tcs`) using curl. It returns 403, and no new `companies` row is created.
+5. Set `curated: false` and restart. The old Add-company modal and its resolve flow work exactly as before.
+
+## Candidate companies (tested one by one before joining the list)
+How each candidate is tested:
+- **Live:** the ATS API answers for that token.
+- **Right company:** sample job titles and locations match the company we expect. This catches mix-ups like the US "porter" or the UK "tcs" boards.
+- **India roles:** how many of its jobs are located in India.
+- **Posts often:** roles posted in the last 6 and 30 days (jobs older than 6 days are deleted, so a company that rarely posts gives an empty feed).
+- **Fetches in Jobx:** after adding it locally in open mode, one fetch cycle succeeds.
+
+| Company | Platform | Token | Live | Right company | India roles | New 6d / 30d | Fetches in Jobx | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| PwC (India) | WORKDAY | pwc/wd3/Global_Experienced_Careers | Yes | Yes. Global PwC board; India roles are at the Bengaluru and Kolkata centres | ~108 of 3,731 | ~8 / ~35 (India) | Yes. The resolver reads pwc.in to this board; 3,731 roles | **Pass, with a caveat:** the board is global, like Accenture, so India-only users rely on their location filter |
+| Capgemini | CUSTOM (own API) | capgemini.com/in-en job search | Yes | Yes ("Capgemini India") | 728 | ~172 / ~518 (by `updated_at`) | **Partly.** The crawler sees only the first 11 jobs; `size=` is ignored | **Fail for now:** the crawler sees 11 of 728 jobs |
+| Persistent | Zwayam (unsupported) | careers.persistent.com | Yes | n/a | n/a | n/a | No. The resolver finds nothing (Angular app on the Zwayam ATS) | **Fail:** Jobx doesn't support Zwayam |
+| Deloitte USI | Avature (unsupported) | usijobs.deloitte.com | Yes | **No.** The resolver falls back to Deloitte Africa (`Deloitte6`) and Deloitte Ireland | n/a | n/a | No | **Fail:** Jobx doesn't support Avature, and the boards it falls back to are the wrong companies |
+| EPAM | Own site | careers.epam.com | Yes | n/a | 703 total (API) | n/a | No. The crawler is stopped as `BOT_PROTECTED` | **Fail:** the site blocks crawlers |
+| Amazon (India) | CUSTOM (own site) | amazon.jobs/en/search?country=IND&sort=recent | Yes | Yes | 2,106 | 78 of the newest 100 posted in the last 6 days | **Partly.** The crawler sees only 10 jobs per page | **Fail for now:** the crawler sees 10 of about 2,100 jobs |
+| Google | Own site | google.com/about/careers | Yes | n/a | n/a | n/a | No. The resolver finds nothing, even with `?location=India` | **Fail:** the site is JavaScript-only and the crawler finds no jobs |
+
+Tested 2026-11-13 with the real local resolver (`POST /watchlist/resolve`, URL mode, read-only) and the public APIs.
+
+Companies that pass go into the next `V1x__featured_companies_batch_N.sql` migration.
