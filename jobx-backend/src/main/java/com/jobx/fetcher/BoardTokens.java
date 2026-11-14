@@ -31,6 +31,38 @@ public final class BoardTokens {
     private static final Pattern PATH_SEGMENT = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,99}");
     private static final Pattern WORKDAY_SHARD = Pattern.compile("wd\\d{1,3}", Pattern.CASE_INSENSITIVE);
     private static final Pattern WORKDAY_SITE = Pattern.compile("[A-Za-z0-9_-]{1,100}");
+    private static final Pattern ISO3_COUNTRY = Pattern.compile("[A-Za-z]{3}");
+    private static final Pattern CAPGEMINI_SITE = Pattern.compile("[A-Za-z]{2}-[A-Za-z]{2}");
+
+    /**
+     * Amazon's board token: an ISO 3166 alpha-3 country code, e.g. {@code IND}.
+     * It goes into a query parameter on a fixed host, so the check is about
+     * asking for the right resource, not about SSRF.
+     *
+     * @return the code upper-cased, as amazon.jobs spells it
+     * @throws AtsFetchException unless the token is exactly three letters
+     */
+    public static String requireIso3Country(String token) {
+        if (token == null || !ISO3_COUNTRY.matcher(token).matches()) {
+            throw new AtsFetchException("Board token '" + token + "' is not a three-letter country code");
+        }
+        return token.toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * Capgemini's board token: the country site code from its careers URLs,
+     * e.g. {@code in-en} from {@code capgemini.com/in-en/careers}. Query
+     * parameter on a fixed host, like Amazon's.
+     *
+     * @return the code lower-cased, as Capgemini spells it
+     * @throws AtsFetchException unless the token is exactly {@code xx-xx}
+     */
+    public static String requireCapgeminiSite(String token) {
+        if (token == null || !CAPGEMINI_SITE.matcher(token).matches()) {
+            throw new AtsFetchException("Board token '" + token + "' is not a Capgemini site code like in-en");
+        }
+        return token.toLowerCase(Locale.ROOT);
+    }
 
     /**
      * For tokens that go into a URL path on a fixed host (Rippling, Jobvite).

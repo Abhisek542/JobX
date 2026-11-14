@@ -276,6 +276,56 @@ class AtsUrlParserTest {
     }
 
     @Nested
+    @DisplayName("single-company sources (Amazon, Capgemini)")
+    class CompanySources {
+
+        @Test
+        void amazonSearchUrlsInEveryCountryForm() {
+            BoardRef india = new BoardRef(AtsPlatform.AMAZON, "IND");
+            assertEquals(india, parsed("https://www.amazon.jobs/en/search?base_query=&loc_query=India&country=IND"));
+            assertEquals(india, parsed("https://www.amazon.jobs/en/search?country%5B%5D=IND&offset=0"));
+            assertEquals(india, parsed("https://www.amazon.jobs/en/search?country[]=ind"));
+            assertEquals(india, parsed("www.amazon.jobs/en/search.json?country=IND&sort=recent"));
+            assertEquals(india, parsed("<a href=\"https://www.amazon.jobs/en/search?a=1&amp;country=IND\">"));
+        }
+
+        @Test
+        void amazonWithoutACountryIsOnlyAHint() {
+            assertTrue(AtsUrlParser.parse("https://www.amazon.jobs/en/").isEmpty());
+            assertTrue(AtsUrlParser.parse("https://www.amazon.jobs/en/search?country=INDIA").isEmpty());
+            assertTrue(AtsUrlParser.parse("https://www.amazon.jobs/en/search?loc_query=India").isEmpty());
+            assertEquals(Optional.of(AtsPlatform.AMAZON), AtsUrlParser.platformHint("https://www.amazon.jobs/en/"));
+            // Not amazon.jobs at all.
+            assertTrue(AtsUrlParser.parse("https://notamazon.jobs/x?country=IND").isEmpty());
+            assertTrue(AtsUrlParser.platformHint("https://notamazon.jobs/").isEmpty());
+        }
+
+        @Test
+        void capgeminiCareersPagesAndTheApi() {
+            BoardRef india = new BoardRef(AtsPlatform.CAPGEMINI, "in-en");
+            assertEquals(india, parsed("https://www.capgemini.com/in-en/careers/"));
+            assertEquals(india, parsed("https://www.capgemini.com/in-en/careers/join-capgemini/job-search/?size=15"));
+            assertEquals(india, parsed("capgemini.com/IN-EN/careers"));
+            assertEquals(india, parsed(
+                    "https://cg-jobstream-api.azurewebsites.net/api/job-search?page=1&size=100&country_code=in-en"));
+        }
+
+        @Test
+        void capgeminiWithoutASiteCodeIsNothing() {
+            assertTrue(AtsUrlParser.parse("https://www.capgemini.com/careers/").isEmpty());
+            assertTrue(AtsUrlParser.parse("https://www.capgemini.com/in-en/about-us/").isEmpty());
+            assertTrue(AtsUrlParser.parse("https://notcapgemini.com/in-en/careers").isEmpty());
+        }
+
+        /** A real ATS link on the same page outranks the company-source hint. */
+        @Test
+        void aRealAtsHintOutranksTheCompanySources() {
+            assertEquals(Optional.of(AtsPlatform.GREENHOUSE),
+                    AtsUrlParser.platformHint("amazon.jobs and boards.greenhouse.io"));
+        }
+    }
+
+    @Nested
     @DisplayName("board URLs shown on the confirmation card")
     class BoardUrls {
 
@@ -305,6 +355,10 @@ class AtsUrlParserTest {
                     AtsUrlParser.boardUrl(AtsPlatform.ICIMS, "careers-acme"));
             assertEquals("https://jobs.gusto.com/boards/acme",
                     AtsUrlParser.boardUrl(AtsPlatform.GUSTO, "acme"));
+            assertEquals("https://www.amazon.jobs/en/search?country=IND",
+                    AtsUrlParser.boardUrl(AtsPlatform.AMAZON, "IND"));
+            assertEquals("https://www.capgemini.com/in-en/careers/join-capgemini/job-search/",
+                    AtsUrlParser.boardUrl(AtsPlatform.CAPGEMINI, "in-en"));
         }
 
         /** Round-trips: every URL this produces must parse back to what made it. */
@@ -316,7 +370,12 @@ class AtsUrlParserTest {
                 if (platform == AtsPlatform.UNSUPPORTED || platform == AtsPlatform.CUSTOM) {
                     continue;
                 }
-                String token = platform == AtsPlatform.WORKDAY ? "acme/wd5/External" : "acme";
+                String token = switch (platform) {
+                    case WORKDAY -> "acme/wd5/External";
+                    case AMAZON -> "IND";
+                    case CAPGEMINI -> "in-en";
+                    default -> "acme";
+                };
                 String url = AtsUrlParser.boardUrl(platform, token);
                 assertEquals(new BoardRef(platform, token), parsed(url), url);
             }

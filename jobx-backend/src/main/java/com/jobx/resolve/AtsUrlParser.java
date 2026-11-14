@@ -138,6 +138,19 @@ public final class AtsUrlParser {
         PATTERNS.put(AtsPlatform.ICIMS, hostRules(LABEL + "\\.icims\\.com/jobs"));
 
         PATTERNS.put(AtsPlatform.GUSTO, rules("jobs\\.gusto\\.com/boards/" + TOKEN));
+
+        // Single-company sources, not ATSes. The token is the country the search
+        // is narrowed to, read off the company's own search URL.
+
+        // amazon.jobs/en/search?base_query=&loc_query=India&country=IND, also
+        // country[]=IND / country%5B%5D=IND. Upper-cased, as amazon.jobs spells it.
+        PATTERNS.put(AtsPlatform.AMAZON, caseRules(true,
+                "(?<![A-Za-z0-9-])amazon\\.jobs/[^\\s\"'<>]*?[?&](?:amp;)?country(?:%5B%5D|\\[\\])?=([A-Za-z]{3})(?![A-Za-z])"));
+
+        // capgemini.com/in-en/careers/..., and the job-search API it calls.
+        PATTERNS.put(AtsPlatform.CAPGEMINI, caseRules(false,
+                "cg-jobstream-api\\.azurewebsites\\.net/api/job-search\\?[^\\s\"'<>]*?country_code=([a-z]{2}-[a-z]{2})(?![a-z])",
+                "(?<![A-Za-z0-9-])capgemini\\.com/([a-z]{2}-[a-z]{2})/careers"));
     }
 
     /**
@@ -161,6 +174,10 @@ public final class AtsUrlParser {
         hint(AtsPlatform.JAZZHR, "applytojob\\.com");
         hint(AtsPlatform.ICIMS, "icims\\.com/jobs");
         hint(AtsPlatform.GUSTO, "jobs\\.gusto\\.com");
+        // Last: on their own these name the company, not a board, and a page
+        // that also mentions a real ATS should be read as that ATS.
+        hint(AtsPlatform.AMAZON, "(?<![A-Za-z0-9-])amazon\\.jobs");
+        hint(AtsPlatform.CAPGEMINI, "cg-jobstream-api\\.azurewebsites\\.net");
     }
 
     private static void hint(AtsPlatform platform, String regex) {
@@ -185,6 +202,17 @@ public final class AtsUrlParser {
                 String label = m.group(1).toLowerCase(Locale.ROOT);
                 return RESERVED.contains(label) ? null : label;
             }));
+        }
+        return List.copyOf(compiled);
+    }
+
+    /** Rules whose whole token is group 1, case-normalised one way or the other. */
+    private static List<Rule> caseRules(boolean upper, String... regexes) {
+        List<Rule> compiled = new ArrayList<>(regexes.length);
+        for (String regex : regexes) {
+            compiled.add(new Rule(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), m -> upper
+                    ? m.group(1).toUpperCase(Locale.ROOT)
+                    : m.group(1).toLowerCase(Locale.ROOT)));
         }
         return List.copyOf(compiled);
     }
@@ -286,6 +314,8 @@ public final class AtsUrlParser {
             case JAZZHR -> "https://" + token + ".applytojob.com/apply";
             case ICIMS -> "https://" + token + ".icims.com/jobs";
             case GUSTO -> "https://jobs.gusto.com/boards/" + token;
+            case AMAZON -> "https://www.amazon.jobs/en/search?country=" + token;
+            case CAPGEMINI -> "https://www.capgemini.com/" + token + "/careers/join-capgemini/job-search/";
             case CUSTOM -> token; // the token is the careers page URL itself
             case UNSUPPORTED -> null;
         };

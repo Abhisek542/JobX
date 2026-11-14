@@ -152,6 +152,23 @@ Dead boards fail loudly: an unknown site is a 404 (`salesforce/wd12/NoSuchSite`)
 and an unknown tenant is a 422. Both give a 400 at add time and FAILED health on a
 watched board.
 
+### AMAZON — `AmazonFetcher` (verified 2026-11-14)
+
+Not an ATS: the token is the country code. Paste
+`https://www.amazon.jobs/en/search?base_query=&loc_query=India&country=IND`.
+
+| Company | Board token | Listed (`hits`) | Notes |
+|---------|-------------|-----------------|-------|
+| Amazon  | `IND`       | 2,085           | ~180 inside 6 days; the first fetch took ~22 s live. `ZZZ` → 400 (no live roles) |
+
+### CAPGEMINI — `CapgeminiFetcher` (verified 2026-11-14)
+
+Not an ATS: the token is the site code. Paste `https://www.capgemini.com/in-en/careers/`.
+
+| Company   | Board token | Listed (`count`) | Notes |
+|-----------|-------------|------------------|-------|
+| Capgemini | `in-en`     | 708              | Every page is read (8). ~60 inside 6 days by `indexed_at`. `zz-zz` → 400 (no live roles) |
+
 ---
 
 ## Fast manual run (clean DB)

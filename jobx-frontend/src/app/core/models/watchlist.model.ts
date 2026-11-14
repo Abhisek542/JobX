@@ -14,6 +14,10 @@ export type AtsPlatform =
   | 'JAZZHR'
   | 'ICIMS'
   | 'GUSTO'
+  // A single company's own job search, not an ATS: the token is the country
+  // the search is narrowed to (Amazon: IND, Capgemini: in-en).
+  | 'AMAZON'
+  | 'CAPGEMINI'
   // A company's own careers page, read by the crawler (PR E). The board token
   // is the canonical careers URL. Never offered in the manual form.
   | 'CUSTOM'
@@ -102,6 +106,8 @@ export const SUPPORTED_PLATFORMS: readonly AtsPlatform[] = [
   'BAMBOOHR',
   'JOBVITE',
   'WORKDAY',
+  'AMAZON',
+  'CAPGEMINI',
 ];
 
 export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
@@ -117,6 +123,8 @@ export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
   JAZZHR: 'JazzHR',
   ICIMS: 'iCIMS',
   GUSTO: 'Gusto',
+  AMAZON: 'Amazon Jobs',
+  CAPGEMINI: 'Capgemini Careers',
   CUSTOM: 'Careers page',
   UNSUPPORTED: 'Unsupported board',
 };
@@ -169,6 +177,20 @@ export const TOKEN_HINTS: Record<
     url: 'salesforce.wd12.myworkdayjobs.com/',
     token: 'External_Career_Site',
     note: 'Enter it as tenant/wdN/site, e.g. salesforce/wd12/External_Career_Site.',
+  },
+  // Not an ATS: the token is the three-letter country code Amazon searches by.
+  AMAZON: {
+    placeholder: 'IND',
+    url: 'amazon.jobs/en/search?country=',
+    token: 'IND',
+    note: 'A three-letter country code: IND for India.',
+  },
+  // Not an ATS: the token is the country site code in Capgemini's careers URL.
+  CAPGEMINI: {
+    placeholder: 'in-en',
+    url: 'capgemini.com/',
+    token: 'in-en',
+    suffix: '/careers',
   },
 };
 
