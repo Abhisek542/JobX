@@ -335,6 +335,10 @@ class AtsUrlParserTest {
         void aBadTokenHasNoBoardUrl() {
             assertNull(AtsUrlParser.boardUrl(AtsPlatform.AVATURE, "127.0.0.1/careers"));
             assertNull(AtsUrlParser.boardUrl(AtsPlatform.AVATURE, "evil.com#/careers"));
+        }
+    }
+
+    @Nested
     @DisplayName("single-company sources (Amazon, Capgemini)")
     class CompanySources {
 
