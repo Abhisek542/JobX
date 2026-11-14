@@ -428,6 +428,77 @@ postings). NVIDIA (`nvidia/wd5/NVIDIAExternalCareerSite`) was spot-checked.
   gets the platform hint and no probe. Boards are found from a pasted link or a
   sniffed board URL.
 
+## Avature — VERIFIED (fetcher built + live-tested 2026-11-14); HTML TIER, CUSTOMER-OWNED HOST
+
+Recon and live test against Deloitte USI, `usijobs.deloitte.com/careersusi`.
+Every request used Jobx's honest user agent (`SafeUrlFetcher.USER_AGENT`).
+
+- **Token:** `host/portal`, lower-cased, e.g. `usijobs.deloitte.com/careersusi`
+  (`BoardTokens.AvatureToken`). Avature answers `careersusi` and `careersUSI`
+  the same. The host is the **customer's own domain**, not a suffix Jobx
+  controls, so the shape check only rules out ports, userinfo, paths and IP
+  literals. Every request goes through `SafeUrlFetcher` (address guard on every
+  hop, 2 MB body cap).
+- **List:** `GET https://{host}/{locale}/{portal}/SearchJobs/?jobRecordsPerPage=10&jobOffset=N`
+  returns server-rendered HTML:
+  - each job is an `article.article--result` card;
+  - the title is a link to `…/JobDetail/{slug}/{id}`;
+  - the last `span` of `.article__header__text__subtitle` is the location;
+  - `data-total` is the board total (617 on 2026-11-14).
+- **Paging:**
+  - pages are **always 10**, whatever `jobRecordsPerPage` asks for;
+  - the list is sorted by job id, highest first, so it is **newest first**;
+  - past the end, a page shows `article.article--result--nojobs` ("No jobs found"), the empty-board marker.
+- **Locale:** `/{portal}/SearchJobs/` with no locale **301s** to `/en_US/…`. The
+  first page of a fetch uses that redirect, then reads `avature.portal.lang`
+  from the page and builds every later URL with it.
+- **Detail:** `GET https://{host}/{locale}/{portal}/JobDetail/{id}` (the slug
+  segment is optional). It has a JSON-LD `JobPosting` with:
+  - `description` (HTML), copied verbatim into `qualifications`,
+    `responsibilities` and `skills` too;
+  - `datePosted`, date-only (`"2026-11-11"`), read as midnight UTC;
+  - `identifier.value` = the id;
+  - `jobLocation` with every field blank, so the card's location is kept.
+- **Fingerprint:** every portal page carries `<meta name="avature.portal.urlPath" content="careersUSI"/>`,
+  plus `avature.portal.lang`/`.id`/`.name`. The fetcher refuses a page whose
+  `urlPath` doesn't name the token's portal, so a token can't make Jobx poll an
+  arbitrary public page. `AtsUrlParser` uses the same meta tag, plus the page's
+  own absolute links to that portal, to name the host. A custom-domain URL
+  alone can't be recognised.
+- **Dead board:** an unknown portal is a **404**. A bogus job id 302s to `/{portal}/Error`.
+- **robots.txt:** `Disallow: /` with an allow-list. `Allow: /*/careers` and
+  `Allow: /careers` prefix-match `/en_US/careersusi/…` and `/careersusi/…`, so
+  the portal is allowed. The fetcher asks `RobotsTxt` before the scheduled list
+  and detail requests and at add time (`validateBoard`). A bogus portal on this
+  host fails that check first.
+- **RSS** `…/SearchJobs/feed/` returns only 20 items. It is **not** newest first
+  (it opens with May 2025) and has no paging, so it isn't used.
+- **Cost:**
+  - the first fetch pays one detail call per posting until two list pages in a row bring nothing new and in date;
+  - live, that was 26 jobs inside 6 days in ~170 s, with a 500 ms pause between requests;
+  - a second fetch is two list requests (~4 s);
+  - postings already found too old are remembered (`PastTtlMemo`).
+- **Known limitation:** a posting re-dated without a new id sorts where its old
+  id puts it, and is seen only if paging reaches it.
+
+## Zwayam (Persistent) — INVESTIGATED 2026-11-14; NOT SUPPORTED (bot wall)
+
+Recon gate for add-missing-companies PR 3, run with Jobx's honest user agent.
+**No-go.**
+
+- `careers.persistent.com`, its `robots.txt` and `public.zwayam.com` **never
+  answer** an honest client. With the Jobx UA or no UA, the connection hangs
+  until timeout (20–30 s) or is reset after ~2 minutes. Only a browser user
+  agent got an answer. That is user-agent filtering, a bot wall, and the
+  project rule is to never get past one by spoofing a browser.
+- The search API's `serverHostUrl` and `companyId` are only in the SPA bundle,
+  which is behind the same wall, so the API was never reached.
+- `persistent.zwayam.com` answers 200, but it is a "We're in stealth mode"
+  placeholder with no jobs.
+- Outcome: no `ZWAYAM` platform is added. Persistent stays unsupported. If
+  their careers page ever answers an honest client, re-run the PR 3 recon in
+  `docs/add-missing-companies-plan.md`.
+
 ## Bogus-token behaviour (recon 2026-10-31, for empty-board watching)
 
 Checked with curl and an honest user agent against the list endpoints the fetchers
@@ -490,7 +561,11 @@ board's live shape drifts, re-capture with curl and update both fixture and mapp
 If a board's live shape drifts, re-capture with curl and update both fixture
 and mapping.
 (detail), captured 2026-08-29 — plus `workday-salesforce-list.json` (page 0,
-`total` 1523) and `workday-salesforce-detail.json`, captured 2026-10-04. If a board's live shape drifts, re-capture with curl
+`total` 1523) and `workday-salesforce-detail.json`, captured 2026-10-04. Avature,
+captured 2026-11-14 from Deloitte USI: `avature-deloitteusi-list-p0.html` (page 0,
+`data-total` 617), `avature-deloitteusi-list-last.html` (offset 610, 7 cards),
+`avature-deloitteusi-list-nojobs.html` (offset 620, the no-jobs marker) and
+`avature-deloitteusi-detail.html` (posting 375189). If a board's live shape drifts, re-capture with curl
 and update both fixture and mapping.
 
 ## Careers-page URL forms (for ATS detection, verified live 2026-09-06)
@@ -511,6 +586,7 @@ The add-company flow reads a board out of a careers page. These are the public
 | BambooHR | `{token}.bamboohr.com/careers` |
 | Jobvite | `jobs.jobvite.com/{token}/jobs` (also `/{token}/search`, `/{token}/job/{id}`) |
 | Workday | `{tenant}.{wdN}.myworkdayjobs.com/{site}`, optionally with a locale (`/en-US/{site}`) → token `tenant/wdN/site` |
+| Avature | `{label}.avature.net/{locale?}/{portal}` → token `{label}.avature.net/{portal}`. On a customer domain (`usijobs.deloitte.com/en_US/careersUSI`) only the page's `avature.portal.urlPath` meta tag identifies it → token `usijobs.deloitte.com/careersusi` |
 
 **REGIONAL HOSTS ARE NOT OPTIONAL.** Groww's careers page links
 `job-boards.**eu**.greenhouse.io/groww`. A pattern anchored on

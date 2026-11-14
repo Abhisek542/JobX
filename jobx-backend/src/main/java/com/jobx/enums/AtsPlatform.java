@@ -21,6 +21,12 @@ public enum AtsPlatform {
     ICIMS,
     GUSTO,
     /**
+     * Avature career portals, which usually sit on the CUSTOMER's own domain
+     * (usijobs.deloitte.com). The token is {@code host/portal}; every request
+     * goes through SafeUrlFetcher's address guard (add-missing-companies PR 4).
+     */
+    AVATURE,
+    /**
      * A careers page on the company's own site, read by the smart crawler
      * (add-company PR E). The board token is the canonical careers URL. Never
      * probed, never offered in the manual form, and labelled "Crawled" in the feed.

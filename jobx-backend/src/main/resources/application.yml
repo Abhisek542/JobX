@@ -66,6 +66,11 @@ jobx:
       # earlier, once the newest-first list runs past the TTL; this only bounds
       # a board whose dates we can't read. WARN logged when hit.
       max-pages: 60
+    avature:
+      # Avature serves 10 postings a page, newest first. Paging normally stops
+      # after two pages with nothing new; this only bounds a board's first
+      # fetch (Deloitte USI: ~620 postings = 62 pages). WARN logged when hit.
+      max-pages: 70
   retention:
     # Jobx is about applying before the aggregators pick a role up. Past this
     # window that race is lost, so the posting is deleted and tombstoned (the

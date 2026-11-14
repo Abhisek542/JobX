@@ -14,6 +14,9 @@ export type AtsPlatform =
   | 'JAZZHR'
   | 'ICIMS'
   | 'GUSTO'
+  // Avature career portals, usually on the customer's own domain. The token is
+  // host/portal, e.g. usijobs.deloitte.com/careersusi.
+  | 'AVATURE'
   // A company's own careers page, read by the crawler (PR E). The board token
   // is the canonical careers URL. Never offered in the manual form.
   | 'CUSTOM'
@@ -102,6 +105,7 @@ export const SUPPORTED_PLATFORMS: readonly AtsPlatform[] = [
   'BAMBOOHR',
   'JOBVITE',
   'WORKDAY',
+  'AVATURE',
 ];
 
 export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
@@ -117,6 +121,7 @@ export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
   JAZZHR: 'JazzHR',
   ICIMS: 'iCIMS',
   GUSTO: 'Gusto',
+  AVATURE: 'Avature',
   CUSTOM: 'Careers page',
   UNSUPPORTED: 'Unsupported board',
 };
@@ -169,6 +174,15 @@ export const TOKEN_HINTS: Record<
     url: 'salesforce.wd12.myworkdayjobs.com/',
     token: 'External_Career_Site',
     note: 'Enter it as tenant/wdN/site, e.g. salesforce/wd12/External_Career_Site.',
+  },
+  // An Avature portal lives on the company's own domain: the token is that host
+  // plus the portal name, without the /en_US/ locale segment.
+  AVATURE: {
+    placeholder: 'usijobs.deloitte.com/careersusi',
+    url: 'https://',
+    token: 'usijobs.deloitte.com/careersusi',
+    suffix: '/SearchJobs',
+    note: 'Enter it as host/portal, e.g. usijobs.deloitte.com/careersusi.',
   },
 };
 

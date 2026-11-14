@@ -152,6 +152,23 @@ Dead boards fail loudly: an unknown site is a 404 (`salesforce/wd12/NoSuchSite`)
 and an unknown tenant is a 422. Both give a 400 at add time and FAILED health on a
 watched board.
 
+### AVATURE — `AvatureFetcher` (verified 2026-11-14)
+
+The token is `host/portal`, read off the careers page. Pasting
+`https://usijobs.deloitte.com/en_US/careersUSI/SearchJobs` into the add-company
+modal (URL mode) sniffs it: the URL alone doesn't say Avature, the page's meta
+tags do.
+
+| Company      | Board token                       | Listed (`data-total`) | Notes |
+|--------------|-----------------------------------|-----------------------|-------|
+| Deloitte USI | `usijobs.deloitte.com/careersusi` | 617                   | ~26 postings inside 6 days. The first fetch takes ~3 minutes (one detail call per posting plus a 500 ms pause); later fetches take two list requests |
+
+Dead boards: `usijobs.deloitte.com/nosuchportalxyz` is refused at add time
+(robots.txt on that host allows only real portals; the portal itself 404s).
+A host that isn't an Avature portal (`www.example.com/careers`) fails the
+fingerprint check. `127.0.0.1/careers` and `localhost/careers` are rejected by
+token validation before any request.
+
 ---
 
 ## Fast manual run (clean DB)
