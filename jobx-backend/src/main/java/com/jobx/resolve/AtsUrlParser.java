@@ -55,6 +55,9 @@ public final class AtsUrlParser {
      */
     private static final String LABEL = "(?<![A-Za-z0-9.-])(" + BoardTokens.SUBDOMAIN_LABEL + ")";
 
+    /** What may follow an Avature portal name: the end of the path segment, never more name. */
+    private static final String PORTAL_END = "(?=[/?#\"'\\s<]|$)";
+
     /** Workday's {@code /en-US/} segment, which sits between the host and the site name. */
     private static final Pattern LOCALE = Pattern.compile("[a-z]{2}-[a-z]{2}", Pattern.CASE_INSENSITIVE);
 
@@ -138,7 +141,41 @@ public final class AtsUrlParser {
         PATTERNS.put(AtsPlatform.ICIMS, hostRules(LABEL + "\\.icims\\.com/jobs"));
 
         PATTERNS.put(AtsPlatform.GUSTO, rules("jobs\\.gusto\\.com/boards/" + TOKEN));
+
+        // An Avature portal on Avature's own domain, with or without the locale
+        // segment: deloitteus.avature.net/en_US/careers -> "deloitteus.avature.net/careers".
+        // Portals on a customer's own domain (usijobs.deloitte.com) carry no
+        // Avature host at all; see avatureFingerprint.
+        PATTERNS.put(AtsPlatform.AVATURE, List.of(new Rule(Pattern.compile(
+                LABEL + "\\.avature\\.net/(?:[a-z]{2}_[a-z]{2}/)?(" + BoardTokens.AVATURE_PORTAL + ")"
+                        + PORTAL_END,
+                Pattern.CASE_INSENSITIVE),
+                m -> avatureToken(m.group(1) + ".avature.net", m.group(2)))));
+        // Single-company sources, not ATSes. The token is the country the search
+        // is narrowed to, read off the company's own search URL.
+
+        // amazon.jobs/en/search?base_query=&loc_query=India&country=IND, also
+        // country[]=IND / country%5B%5D=IND. Upper-cased, as amazon.jobs spells it.
+        PATTERNS.put(AtsPlatform.AMAZON, caseRules(true,
+                "(?<![A-Za-z0-9-])amazon\\.jobs/[^\\s\"'<>]*?[?&](?:amp;)?country(?:%5B%5D|\\[\\])?=([A-Za-z]{3})(?![A-Za-z])"));
+
+        // capgemini.com/in-en/careers/..., and the job-search API it calls.
+        PATTERNS.put(AtsPlatform.CAPGEMINI, caseRules(false,
+                "cg-jobstream-api\\.azurewebsites\\.net/api/job-search\\?[^\\s\"'<>]*?country_code=([a-z]{2}-[a-z]{2})(?![a-z])",
+                "(?<![A-Za-z0-9-])capgemini\\.com/([a-z]{2}-[a-z]{2})/careers"));
     }
+
+    /**
+     * The meta tag every Avature portal page carries, naming its own portal
+     * path: {@code <meta name="avature.portal.urlPath" content="careersUSI"/>}.
+     * Verified on usijobs.deloitte.com 2026-11-14.
+     */
+    private static final Pattern AVATURE_PORTAL_META = Pattern.compile(
+            "<meta\\s+name=\"avature\\.portal\\.urlPath\"\\s+content=\"(" + BoardTokens.AVATURE_PORTAL + ")\"",
+            Pattern.CASE_INSENSITIVE);
+
+    /** Portal paths that are Avature plumbing, never a career portal. */
+    private static final Set<String> AVATURE_RESERVED = Set.of("portal", "sitemap", "favicon", "robots");
 
     /**
      * Bare host mentions — enough to name the platform, never enough to name the
@@ -160,7 +197,13 @@ public final class AtsUrlParser {
         hint(AtsPlatform.JOBVITE, "jobs\\.jobvite\\.com");
         hint(AtsPlatform.JAZZHR, "applytojob\\.com");
         hint(AtsPlatform.ICIMS, "icims\\.com/jobs");
+        // Avature's own host, or its portal meta tags on a customer's domain.
+        hint(AtsPlatform.AVATURE, "avature\\.net|avature\\.portal\\.");
         hint(AtsPlatform.GUSTO, "jobs\\.gusto\\.com");
+        // Last: on their own these name the company, not a board, and a page
+        // that also mentions a real ATS should be read as that ATS.
+        hint(AtsPlatform.AMAZON, "(?<![A-Za-z0-9-])amazon\\.jobs");
+        hint(AtsPlatform.CAPGEMINI, "cg-jobstream-api\\.azurewebsites\\.net");
     }
 
     private static void hint(AtsPlatform platform, String regex) {
@@ -189,6 +232,17 @@ public final class AtsUrlParser {
         return List.copyOf(compiled);
     }
 
+    /** Rules whose whole token is group 1, case-normalised one way or the other. */
+    private static List<Rule> caseRules(boolean upper, String... regexes) {
+        List<Rule> compiled = new ArrayList<>(regexes.length);
+        for (String regex : regexes) {
+            compiled.add(new Rule(Pattern.compile(regex, Pattern.CASE_INSENSITIVE), m -> upper
+                    ? m.group(1).toUpperCase(Locale.ROOT)
+                    : m.group(1).toLowerCase(Locale.ROOT)));
+        }
+        return List.copyOf(compiled);
+    }
+
     /** {@code tenant/wdN/site}, or null when the match isn't really a board. */
     private static String workdayToken(Matcher m) {
         String tenant = m.group(1);
@@ -206,6 +260,53 @@ public final class AtsUrlParser {
         } catch (AtsFetchException e) {
             return null;
         }
+    }
+
+    /** {@code host/portal} in canonical form, or null when either part isn't usable. */
+    private static String avatureToken(String host, String portal) {
+        if (AVATURE_RESERVED.contains(portal.toLowerCase(Locale.ROOT))
+                || host.toLowerCase(Locale.ROOT).startsWith("www.")) {
+            return null;
+        }
+        try {
+            return BoardTokens.AvatureToken.parse(host + "/" + portal).token();
+        } catch (AtsFetchException e) {
+            return null;
+        }
+    }
+
+    /**
+     * An Avature portal on the customer's own domain. The URL alone can't say
+     * it is Avature ({@code usijobs.deloitte.com/en_US/careersUSI}), so this
+     * needs the page itself: the {@code avature.portal.urlPath} meta tag names
+     * the portal, and the page's own absolute links to that portal name the
+     * host. Both are required — a page that merely links to an Avature portal
+     * elsewhere carries no meta tag, and a meta tag with no matching link can't
+     * name a host. The most-linked host wins.
+     */
+    private static void avatureFingerprint(String text, Map<BoardRef, Integer> hits) {
+        Matcher meta = AVATURE_PORTAL_META.matcher(text);
+        if (!meta.find()) {
+            return;
+        }
+        String portal = meta.group(1);
+        Pattern link = Pattern.compile(
+                "https?://((?:" + BoardTokens.SUBDOMAIN_LABEL + "\\.)+[a-z][a-z0-9-]{0,62})"
+                        + "/(?:[a-z]{2}_[a-z]{2}/)?" + Pattern.quote(portal) + PORTAL_END,
+                Pattern.CASE_INSENSITIVE);
+        Map<String, Integer> hosts = new LinkedHashMap<>();
+        Matcher m = link.matcher(text);
+        while (m.find()) {
+            hosts.merge(m.group(1).toLowerCase(Locale.ROOT), 1, Integer::sum);
+        }
+        hosts.entrySet().stream()
+                .max(Map.Entry.comparingByValue())
+                .ifPresent(best -> {
+                    String token = avatureToken(best.getKey(), portal);
+                    if (token != null) {
+                        hits.merge(new BoardRef(AtsPlatform.AVATURE, token), best.getValue(), Integer::sum);
+                    }
+                });
     }
 
     /**
@@ -247,6 +348,7 @@ public final class AtsUrlParser {
                 }
             }
         }
+        avatureFingerprint(text, hits);
 
         return hits.entrySet().stream()
                 .sorted((a, b) -> Integer.compare(b.getValue(), a.getValue()))
@@ -286,6 +388,9 @@ public final class AtsUrlParser {
             case JAZZHR -> "https://" + token + ".applytojob.com/apply";
             case ICIMS -> "https://" + token + ".icims.com/jobs";
             case GUSTO -> "https://jobs.gusto.com/boards/" + token;
+            case AVATURE -> avatureBoardUrl(token);
+            case AMAZON -> "https://www.amazon.jobs/en/search?country=" + token;
+            case CAPGEMINI -> "https://www.capgemini.com/" + token + "/careers/join-capgemini/job-search/";
             case CUSTOM -> token; // the token is the careers page URL itself
             case UNSUPPORTED -> null;
         };
@@ -295,6 +400,15 @@ public final class AtsUrlParser {
         try {
             BoardTokens.WorkdayToken workday = BoardTokens.WorkdayToken.parse(token);
             return "https://" + workday.host() + "/" + workday.site();
+        } catch (AtsFetchException e) {
+            return null;
+        }
+    }
+
+    private static String avatureBoardUrl(String token) {
+        try {
+            BoardTokens.AvatureToken avature = BoardTokens.AvatureToken.parse(token);
+            return "https://" + avature.host() + "/" + avature.portal() + "/SearchJobs/";
         } catch (AtsFetchException e) {
             return null;
         }

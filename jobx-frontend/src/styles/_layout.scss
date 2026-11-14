@@ -463,7 +463,8 @@ app-match-card {
     position: fixed;
     z-index: 80;
     left: 0;
-    top: 0;
+    top: env(safe-area-inset-top);
+    height: calc(100vh - env(safe-area-inset-top));
     width: 264px;
     transform: translateX(-100%);
     transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -487,7 +488,7 @@ app-match-card {
     position: sticky;
     top: 0;
     z-index: 50;
-    padding: 12px 18px;
+    padding: max(10px, env(safe-area-inset-top)) 18px 10px;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
   }
@@ -507,5 +508,111 @@ app-match-card {
   }
   .top-me {
     padding-left: 10px;
+  }
+}
+
+@media (max-width: 700px) {
+  .main {
+    padding: 16px 14px max(40px, env(safe-area-inset-bottom));
+  }
+
+  .rail {
+    grid-template-columns: 1fr;
+    gap: 12px;
+    padding: 0 14px max(40px, env(safe-area-inset-bottom));
+  }
+
+  .action-bar {
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+
+  .top-search {
+    order: -1;
+    flex: 1 0 100%;
+    max-width: none;
+  }
+
+  .action-bar .spacer {
+    display: none;
+  }
+
+  .action-bar > .btn-icon {
+    margin-left: auto;
+  }
+
+  .top-me {
+    padding-left: 0;
+    margin-left: 0;
+    border-left: 0;
+  }
+
+  .top-search input,
+  .field input,
+  .field select,
+  .field textarea {
+    font-size: 16px;
+  }
+
+  .page-head {
+    margin-bottom: 16px;
+  }
+
+  .page-head .page-title {
+    font-size: clamp(23px, 7vw, 28px);
+  }
+
+  .page-head .sub {
+    font-size: 13.5px;
+  }
+
+  .page-section {
+    padding: 17px 15px;
+    border-radius: var(--r-md);
+  }
+
+  .profile-grid {
+    gap: 12px;
+  }
+
+  .pcard-head {
+    gap: 12px;
+  }
+
+  .kv {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .kv b {
+    text-align: left;
+  }
+}
+
+@media (max-width: 420px) {
+  .mobile-bar {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .main {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .rail {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .mobile-bar .brand {
+    font-size: 19px;
+  }
+
+  .top-me .avatar {
+    width: 34px;
+    height: 34px;
   }
 }

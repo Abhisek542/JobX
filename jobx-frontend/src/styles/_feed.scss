@@ -259,6 +259,200 @@ select.sort:hover {
   }
 }
 
+@media (max-width: 700px) {
+  .toolbar {
+    margin-bottom: 14px;
+  }
+
+  .filter-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+
+  .pills {
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 1px 1px 3px;
+    margin: 0 -1px;
+  }
+
+  .pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pill {
+    flex: none;
+    padding: 7px 13px;
+  }
+
+  .view-toggle {
+    min-width: 0;
+  }
+
+  .view-toggle button {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .sort-wrap {
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  select.sort {
+    max-width: 176px;
+    min-height: 40px;
+    padding-left: 10px;
+    padding-right: 29px;
+    text-overflow: ellipsis;
+  }
+
+  .feed-head {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-bottom: 11px;
+  }
+
+  .feed-head .sub {
+    flex-basis: 100%;
+    font-size: 12.5px;
+  }
+
+  .collapse-all {
+    margin-left: auto;
+    margin-top: -7px;
+  }
+
+  .cgroups {
+    gap: 10px;
+  }
+
+  .cgroup-btn {
+    gap: 9px;
+    padding: 12px 11px;
+  }
+
+  .cgroup-body {
+    padding: 9px;
+  }
+
+  .card-top {
+    gap: 12px;
+    padding: 15px 14px 12px;
+  }
+
+  .logo {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    font-size: 15px;
+  }
+
+  .match {
+    gap: 10px;
+    padding-left: 56px;
+  }
+
+  .match-label .why {
+    max-width: none;
+  }
+
+  .card-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    margin: 0 14px;
+    padding: 10px 0 13px;
+  }
+
+  .card-actions .act {
+    justify-content: center;
+    min-height: 42px;
+    padding: 8px 6px;
+  }
+
+  .card-actions .act.details {
+    grid-column: 1 / -1;
+  }
+
+  .act-spacer {
+    display: none;
+  }
+
+  .card.is-compact {
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .card.is-compact .act.restore {
+    min-height: 40px;
+  }
+
+  .empty {
+    padding: 44px 18px;
+  }
+
+  .pagination {
+    align-items: stretch;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .pagination .range {
+    flex-basis: 100%;
+  }
+
+  .pagination .pages {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .pagination .page-btn {
+    min-width: 40px;
+  }
+
+  .pagination .page-btn:not([aria-current='page']) {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+
+@media (max-width: 360px) {
+  .view-toggle button {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+
+  .view-toggle button:last-child {
+    font-size: 0;
+    gap: 0;
+  }
+
+  .view-toggle button:last-child::after {
+    content: 'Company';
+    font-size: 12.5px;
+  }
+
+  .pagination .page-btn {
+    font-size: 0;
+  }
+
+  .pagination .page-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .pagination .page-btn[aria-current='page'] {
+    font-size: 12.5px;
+  }
+}
+
 /* ---------------------------------------------------------------- card --- */
 .cards {
   display: flex;
@@ -291,14 +485,10 @@ select.sort:hover {
   transform: translateY(-1px);
 }
 .card.is-new::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 18px;
-  bottom: 18px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--brand-grad);
+  display: none;
+}
+.card.is-new {
+  border-color: color-mix(in srgb, var(--brand) 38%, var(--line));
 }
 /* A dismissed card is RECESSED, never faded. It sits on the lower surface with
    no elevation, its logo desaturated and its title dropped off the brand blue —
@@ -757,5 +947,11 @@ select.sort:hover {
   }
   .act-spacer {
     display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .match {
+    padding-left: 56px;
   }
 }

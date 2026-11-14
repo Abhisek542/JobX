@@ -1,6 +1,8 @@
 # Add the missing companies (Amazon, Capgemini, Persistent, Deloitte USI), then add them and PwC to the beta list
 
-> Status (2026-11-13): planned, not implemented. Decisions:
+> Status (2026-11-14): **PR 3 stopped at its recon gate** (Zwayam not supported) and **PR 4 built** (Avature). PRs 1, 2 and 5 aren't built yet. See the outcome notes under PR 3 and PR 4.
+>
+> Original status (2026-11-13): planned, not implemented. Decisions:
 > - **4 companies**, skipping Google and EPAM because their robots.txt tells crawlers to stay away (Google: `/jobs/results?page=`; EPAM: `/api`).
 > - **One new `AtsPlatform` per source**, with its own fetcher, the same way Workday and Lever are built.
 > - The beta "Choose companies" plan is separate and lives in `JobX/beta-company-list.md`.
@@ -85,7 +87,17 @@ Follow the existing checklist in `jobx-backend/new-ats-add.md`. Model each fetch
   - `externalId` = `id`, `applyUrl` = `apply_job_url`, `description` = `description_stripped`.
   - Brand (Capgemini, Capgemini Engineering, Sogeti…) goes into `department`.
 
-### PR 3: `ZWAYAM` (Persistent), gated on recon
+### PR 3: `ZWAYAM` (Persistent), gated on recon — STOPPED AT THE GATE 2026-11-14
+
+> **Outcome: no-go.** With Jobx's honest user agent (and with none at all),
+> `careers.persistent.com`, its `robots.txt` and `public.zwayam.com` never
+> answer: the connection hangs until timeout, or is reset after ~2 minutes.
+> Only a browser user agent got a response. That is a bot wall, and the API config
+> (`serverHostUrl`, `companyId`) lives in the SPA bundle behind it, so the search
+> API was never reached. `persistent.zwayam.com` is a "stealth mode" placeholder.
+> Per the go/no-go rule, Persistent is marked unsupported. No `ZWAYAM` enum value
+> was added. Details: `jobx-backend/docs/ats-api-reference.md`, "Zwayam (Persistent)".
+> The PR 5 row for Persistent is dropped.
 - **Recon:**
   - Find `API_LIST.serverHostUrl` (in the app's config JSON or `environment` chunk) and how `companyId` is set for careers.persistent.com.
   - Capture one `jobs/search` request and response: paging, job id, posted date, apply URL.
@@ -93,7 +105,24 @@ Follow the existing checklist in `jobx-backend/new-ats-add.md`. Model each fetch
 - **Parser rule:** custom domains can't be detected from the URL, so detect them from page HTML: a `public.zwayam.com` reference plus a companyId in the page or config. If the companyId only exists at runtime, add Persistent through the catalog/seed (featured row) instead of URL resolve.
 - **Go/no-go:** if the search API needs a reCAPTCHA token or a session cookie, **stop** and mark Persistent unsupported (we never bypass bot protection).
 
-### PR 4: `AVATURE` (Deloitte USI), gated on recon
+### PR 4: `AVATURE` (Deloitte USI), gated on recon — BUILT 2026-11-14
+
+> **Outcome: built.** Recon answers to the questions below:
+> - the HTML list is server-rendered (10 cards a page, fixed);
+> - it is sorted by job id, newest first;
+> - detail pages carry a JSON-LD `JobPosting` with a date-only `datePosted`;
+> - the RSS feed is *not* newest first, so it isn't used.
+>
+> Differences from the plan:
+> - the token is lower-cased (`usijobs.deloitte.com/careersusi`), and requests omit the locale until the first page reveals it (`avature.portal.lang`);
+> - detail URLs are rebuilt as `/{locale}/{portal}/JobDetail/{id}`;
+> - robots.txt is honoured too, on every scheduled request and at add time;
+> - a redirect off the token's host is refused;
+> - the add-company parser reads the custom domain from the `avature.portal.urlPath` meta tag plus the page's own links to that portal;
+> - `SafeUrlFetcher.fetchServed` was added so the fetcher gets the status and the final URL.
+>
+> Live check: 617 listed, 26 inside 6 days. The first fetch took ~170 s; a re-fetch took 2 list requests and found nothing new.
+> Field notes: `jobx-backend/docs/ats-api-reference.md`, "Avature".
 - **Recon:**
   - Check whether `SearchJobs/?jobOffset=N&jobRecordsPerPage=…` HTML lists jobs server-side. The static fetch returned 93 KB, but the "0 results" text needs checking.
   - Check whether job detail pages carry a JSON-LD `JobPosting` with `datePosted`.
@@ -118,7 +147,6 @@ Then write `V1x__featured_companies_batch_1.sql` with the beta plan's upsert (`O
 | PwC | WORKDAY | pwc/wd3/Global_Experienced_Careers |
 | Amazon | AMAZON | IND |
 | Capgemini | CAPGEMINI | in-en |
-| Persistent | ZWAYAM | _(from PR 3 recon)_ |
 | Deloitte USI | AVATURE | usijobs.deloitte.com/careersusi |
 
 - **Dependency:** this needs the `featured` column from the beta plan (V12). If the beta plan hasn't shipped yet, add these rows to V12's list instead.

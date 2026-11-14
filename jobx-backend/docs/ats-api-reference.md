@@ -428,6 +428,147 @@ postings). NVIDIA (`nvidia/wd5/NVIDIAExternalCareerSite`) was spot-checked.
   gets the platform hint and no probe. Boards are found from a pasted link or a
   sniffed board URL.
 
+## Avature — VERIFIED (fetcher built + live-tested 2026-11-14); HTML TIER, CUSTOMER-OWNED HOST
+
+Recon and live test against Deloitte USI, `usijobs.deloitte.com/careersusi`.
+Every request used Jobx's honest user agent (`SafeUrlFetcher.USER_AGENT`).
+
+- **Token:** `host/portal`, lower-cased, e.g. `usijobs.deloitte.com/careersusi`
+  (`BoardTokens.AvatureToken`). Avature answers `careersusi` and `careersUSI`
+  the same. The host is the **customer's own domain**, not a suffix Jobx
+  controls, so the shape check only rules out ports, userinfo, paths and IP
+  literals. Every request goes through `SafeUrlFetcher` (address guard on every
+  hop, 2 MB body cap).
+- **List:** `GET https://{host}/{locale}/{portal}/SearchJobs/?jobRecordsPerPage=10&jobOffset=N`
+  returns server-rendered HTML:
+  - each job is an `article.article--result` card;
+  - the title is a link to `…/JobDetail/{slug}/{id}`;
+  - the last `span` of `.article__header__text__subtitle` is the location;
+  - `data-total` is the board total (617 on 2026-11-14).
+- **Paging:**
+  - pages are **always 10**, whatever `jobRecordsPerPage` asks for;
+  - the list is sorted by job id, highest first, so it is **newest first**;
+  - past the end, a page shows `article.article--result--nojobs` ("No jobs found"), the empty-board marker.
+- **Locale:** `/{portal}/SearchJobs/` with no locale **301s** to `/en_US/…`. The
+  first page of a fetch uses that redirect, then reads `avature.portal.lang`
+  from the page and builds every later URL with it.
+- **Detail:** `GET https://{host}/{locale}/{portal}/JobDetail/{id}` (the slug
+  segment is optional). It has a JSON-LD `JobPosting` with:
+  - `description` (HTML), copied verbatim into `qualifications`,
+    `responsibilities` and `skills` too;
+  - `datePosted`, date-only (`"2026-11-11"`), read as midnight UTC;
+  - `identifier.value` = the id;
+  - `jobLocation` with every field blank, so the card's location is kept.
+- **Fingerprint:** every portal page carries `<meta name="avature.portal.urlPath" content="careersUSI"/>`,
+  plus `avature.portal.lang`/`.id`/`.name`. The fetcher refuses a page whose
+  `urlPath` doesn't name the token's portal, so a token can't make Jobx poll an
+  arbitrary public page. `AtsUrlParser` uses the same meta tag, plus the page's
+  own absolute links to that portal, to name the host. A custom-domain URL
+  alone can't be recognised.
+- **Dead board:** an unknown portal is a **404**. A bogus job id 302s to `/{portal}/Error`.
+- **robots.txt:** `Disallow: /` with an allow-list. `Allow: /*/careers` and
+  `Allow: /careers` prefix-match `/en_US/careersusi/…` and `/careersusi/…`, so
+  the portal is allowed. The fetcher asks `RobotsTxt` before the scheduled list
+  and detail requests and at add time (`validateBoard`). A bogus portal on this
+  host fails that check first.
+- **RSS** `…/SearchJobs/feed/` returns only 20 items. It is **not** newest first
+  (it opens with May 2025) and has no paging, so it isn't used.
+- **Cost:**
+  - the first fetch pays one detail call per posting until two list pages in a row bring nothing new and in date;
+  - live, that was 26 jobs inside 6 days in ~170 s, with a 500 ms pause between requests;
+  - a second fetch is two list requests (~4 s);
+  - postings already found too old are remembered (`PastTtlMemo`).
+- **Known limitation:** a posting re-dated without a new id sorts where its old
+  id puts it, and is seen only if paging reaches it.
+
+## Zwayam (Persistent) — INVESTIGATED 2026-11-14; NOT SUPPORTED (bot wall)
+
+Recon gate for add-missing-companies PR 3, run with Jobx's honest user agent.
+**No-go.**
+
+- `careers.persistent.com`, its `robots.txt` and `public.zwayam.com` **never
+  answer** an honest client. With the Jobx UA or no UA, the connection hangs
+  until timeout (20–30 s) or is reset after ~2 minutes. Only a browser user
+  agent got an answer. That is user-agent filtering, a bot wall, and the
+  project rule is to never get past one by spoofing a browser.
+- The search API's `serverHostUrl` and `companyId` are only in the SPA bundle,
+  which is behind the same wall, so the API was never reached.
+- `persistent.zwayam.com` answers 200, but it is a "We're in stealth mode"
+  placeholder with no jobs.
+- Outcome: no `ZWAYAM` platform is added. Persistent stays unsupported. If
+  their careers page ever answers an honest client, re-run the PR 3 recon in
+  `docs/add-missing-companies-plan.md`.
+## Amazon (amazon.jobs) — VERIFIED (fetcher built + live-tested 2026-11-14); ONE-CALL, NOT AN ATS
+
+Amazon's own job search. One company, so the board token is the **country** the
+search is narrowed to: an ISO-3 code, `IND`. Platform `AMAZON`.
+
+- **List (everything we need):** `GET https://www.amazon.jobs/en/search.json?country={ISO3}&sort=recent&result_limit=100&offset=N`
+  → `{error, hits, jobs:[…]}`. `hits` is the whole country (India: 2,085).
+  robots.txt allows `/en/search.json` (it only disallows `/internal`). An honest
+  user agent is served normally.
+- **Row fields used:** `id_icims` (8 digits) → `external_id`; `title`;
+  `job_path` (`/en/jobs/{id_icims}/{slug}`) → apply URL `https://www.amazon.jobs` + path;
+  `normalized_location` (`Bengaluru, Karnataka, IND`) → location;
+  `posted_date` → `platform_posted_at`; `description`, `basic_qualifications`,
+  `preferred_qualifications` (HTML with `<br/>`) → description, joined with
+  headings, HTML stripped. Experience lives in the qualification lists ("3+ years
+  of…"). `job_category` → department; `job_schedule_type` (`full-time`) →
+  employment type. No detail call.
+- **`posted_date`** is `"November 13, 2026"`, and single-digit days have **two
+  spaces** (`"November  6, 2026"`). Read as that day's midnight UTC, the same clock
+  as Workday.
+- **Paging:** `result_limit` above 100 returns `jobs: null` (not a clamp), so pages
+  are 100. `sort=recent` is by creation date, newest first, but `posted_date`
+  jitters around it ("November 14" after "November 13"), so paging stops after
+  **two whole pages past the TTL**, as on Workday. Cap
+  `jobx.fetch.amazon.max-pages` (25). Live: 181 India postings inside six days,
+  ~22 s for the first fetch.
+- **Dead signal:** an unknown country (`ZZZ`) is `200 {"hits":0,"jobs":[]}`, never
+  a 404, so the default `validateBoard` rejects it at add time (zero live roles).
+  `jobs: null` or a non-null `error` throws.
+- **URL forms:** `amazon.jobs/en/search?…&country=IND`, also `country[]=IND` and
+  `country%5B%5D=IND`. A link without `country` (e.g. `amazon.jobs/en/`) only
+  gives the `AMAZON` platform hint. The plan's team-page form
+  (`amazon.jobs/content/…/india`) was checked and 404s, so it is not parsed.
+- Never probed (not in `PROBEABLE`).
+
+## Capgemini — VERIFIED (fetcher built + live-tested 2026-11-14); ONE-CALL, NOT AN ATS
+
+Capgemini's own job-search API, which its careers pages call. One company
+(brands Capgemini, Capgemini Engineering, Capgemini Invent, Sogeti…), so the
+board token is the **country site code** from its careers URL:
+`capgemini.com/in-en/careers` → `in-en`. Platform `CAPGEMINI`.
+
+- **List:** `GET https://cg-jobstream-api.azurewebsites.net/api/job-search?page=N&size=100&country_code={site}`
+  → `{count, total, data:[…], took, …}`. India: `count` 708. Fixed host; the
+  token only goes into a query parameter.
+- **Row fields used:** `id` (`569641-en_GB_SAPBTP`) → `external_id`; `title`;
+  `apply_job_url` (`https://careers.capgemini.com/job/…`, kept only if https on a
+  `capgemini.com` host) → apply URL; `location` (a comma list of cities);
+  `description_stripped` → description (falls back to `description` HTML);
+  `indexed_at` → `platform_posted_at`; `brand` → department; `contract_type`
+  (`Permanent`) → employment type. Rows with a `deleted_at` are skipped. The HTML
+  `description` is dropped from `raw_json` (it repeats `description_stripped`).
+- **`page` is 1-based.** `page=0` silently returns page 1, so paging starts at 1.
+  `size=500` works, but pages of 100 keep each response small.
+- **No order you can use.** Rows come roughly by `updated_at`, and `sort`,
+  `sort_by`, `sort_order` change nothing. So every page is read (India: 8),
+  capped by `jobx.fetch.capgemini.max-pages` (20).
+- **No posting date. `indexed_at` is used instead.** Over all 708 India rows,
+  `indexed_at` spreads from 2025-06 to today with ~10 a day (60 inside six days),
+  which is what a first-published date looks like. `updated_at` is restamped in
+  bulk (74 rows today). The careers site's own `datePosted` on a posting page is no
+  better: it showed today for a posting indexed a month earlier. At worst
+  `indexed_at` is later than the real date and keeps a posting a little longer.
+  **Not yet confirmed over time**: re-check that a row's `indexed_at` does not
+  change between days.
+- **Dead signal:** an unknown site code (`zz-zz`) is `200 {"count":0,"data":[]}`,
+  so the default `validateBoard` rejects it at add time.
+- **URL forms:** `capgemini.com/{xx-xx}/careers/…` and the API URL itself
+  (`…/api/job-search?…country_code=in-en`). The careers pages also contain
+  `cg-jobstream-api.azurewebsites.net`, which is the `CAPGEMINI` hint. Never probed.
+
 ## Bogus-token behaviour (recon 2026-10-31, for empty-board watching)
 
 Checked with curl and an honest user agent against the list endpoints the fetchers
@@ -463,6 +604,8 @@ Read by each fetcher into `jobs.department` / `team` / `employment_type` via
 | BambooHR (list row) | `departmentLabel` | none | `employmentStatusLabel` (`employmentType` is usually null) |
 | Rippling (v1 list row) | `department.label` | none | not mapped: the v2 detail's `employmentType` has label and id swapped (`{"label":"SALARIED_FT"}`) |
 | Workday (detail `jobPostingInfo`) | none | none | `timeType` (`Full time`) |
+| Amazon (list row) | `job_category` | none | `job_schedule_type` (`full-time`) |
+| Capgemini (list row) | `brand` (Capgemini, Capgemini Engineering, …) | none | `contract_type` (`Permanent`, kept as written) |
 | Jobvite, JazzHR, Gusto | not mapped (HTML tier) | | |
 
 ## Test fixtures
@@ -490,7 +633,16 @@ board's live shape drifts, re-capture with curl and update both fixture and mapp
 If a board's live shape drifts, re-capture with curl and update both fixture
 and mapping.
 (detail), captured 2026-08-29 — plus `workday-salesforce-list.json` (page 0,
-`total` 1523) and `workday-salesforce-detail.json`, captured 2026-10-04. If a board's live shape drifts, re-capture with curl
+`total` 1523) and `workday-salesforce-detail.json`, captured 2026-10-04. Avature,
+captured 2026-11-14 from Deloitte USI: `avature-deloitteusi-list-p0.html` (page 0,
+`data-total` 617), `avature-deloitteusi-list-last.html` (offset 610, 7 cards),
+`avature-deloitteusi-list-nojobs.html` (offset 620, the no-jobs marker) and
+`avature-deloitteusi-detail.html` (posting 375189). If a board's live shape drifts, re-capture with curl
+`total` 1523) and `workday-salesforce-detail.json`, captured 2026-10-04 — plus,
+captured 2026-11-14, `amazon-ind-list.json` (first four rows of the India page and
+one with a two-space single-digit date), `amazon-unknown-country.json` (`ZZZ`),
+`capgemini-in-en-list.json` (five rows, one per brand first) and
+`capgemini-unknown-country.json` (`zz-zz`). If a board's live shape drifts, re-capture with curl
 and update both fixture and mapping.
 
 ## Careers-page URL forms (for ATS detection, verified live 2026-09-06)
@@ -511,6 +663,9 @@ The add-company flow reads a board out of a careers page. These are the public
 | BambooHR | `{token}.bamboohr.com/careers` |
 | Jobvite | `jobs.jobvite.com/{token}/jobs` (also `/{token}/search`, `/{token}/job/{id}`) |
 | Workday | `{tenant}.{wdN}.myworkdayjobs.com/{site}`, optionally with a locale (`/en-US/{site}`) → token `tenant/wdN/site` |
+| Avature | `{label}.avature.net/{locale?}/{portal}` → token `{label}.avature.net/{portal}`. On a customer domain (`usijobs.deloitte.com/en_US/careersUSI`) only the page's `avature.portal.urlPath` meta tag identifies it → token `usijobs.deloitte.com/careersusi` |
+| Amazon (not an ATS) | `www.amazon.jobs/en/search?…country=IND` (also `country[]=`, `country%5B%5D=`) → token `IND` |
+| Capgemini (not an ATS) | `www.capgemini.com/in-en/careers/…` → token `in-en` |
 
 **REGIONAL HOSTS ARE NOT OPTIONAL.** Groww's careers page links
 `job-boards.**eu**.greenhouse.io/groww`. A pattern anchored on

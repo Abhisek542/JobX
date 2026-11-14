@@ -20,6 +20,7 @@ body {
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  overflow-x: hidden;
 }
 
 button {
@@ -314,5 +315,23 @@ a {
   * {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (pointer: coarse) {
+  .btn,
+  .page-btn,
+  .act,
+  .pill,
+  .view-toggle button,
+  .nav-item,
+  .collapse-btn,
+  .panel-foot,
+  .check-btn {
+    min-height: 44px;
+  }
+
+  .btn-sm {
+    min-height: 40px;
   }
 }

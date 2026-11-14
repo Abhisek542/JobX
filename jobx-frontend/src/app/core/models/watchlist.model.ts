@@ -14,6 +14,13 @@ export type AtsPlatform =
   | 'JAZZHR'
   | 'ICIMS'
   | 'GUSTO'
+  // Avature career portals, usually on the customer's own domain. The token is
+  // host/portal, e.g. usijobs.deloitte.com/careersusi.
+  | 'AVATURE'
+  // A single company's own job search, not an ATS: the token is the country
+  // the search is narrowed to (Amazon: IND, Capgemini: in-en).
+  | 'AMAZON'
+  | 'CAPGEMINI'
   // A company's own careers page, read by the crawler (PR E). The board token
   // is the canonical careers URL. Never offered in the manual form.
   | 'CUSTOM'
@@ -102,6 +109,9 @@ export const SUPPORTED_PLATFORMS: readonly AtsPlatform[] = [
   'BAMBOOHR',
   'JOBVITE',
   'WORKDAY',
+  'AVATURE',
+  'AMAZON',
+  'CAPGEMINI',
 ];
 
 export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
@@ -117,6 +127,9 @@ export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
   JAZZHR: 'JazzHR',
   ICIMS: 'iCIMS',
   GUSTO: 'Gusto',
+  AVATURE: 'Avature',
+  AMAZON: 'Amazon Jobs',
+  CAPGEMINI: 'Capgemini Careers',
   CUSTOM: 'Careers page',
   UNSUPPORTED: 'Unsupported board',
 };
@@ -169,6 +182,28 @@ export const TOKEN_HINTS: Record<
     url: 'salesforce.wd12.myworkdayjobs.com/',
     token: 'External_Career_Site',
     note: 'Enter it as tenant/wdN/site, e.g. salesforce/wd12/External_Career_Site.',
+  },
+  // An Avature portal lives on the company's own domain: the token is that host
+  // plus the portal name, without the /en_US/ locale segment.
+  AVATURE: {
+    placeholder: 'usijobs.deloitte.com/careersusi',
+    url: 'https://',
+    token: 'usijobs.deloitte.com/careersusi',
+    suffix: '/SearchJobs',
+    note: 'Enter it as host/portal, e.g. usijobs.deloitte.com/careersusi.',
+  // Not an ATS: the token is the three-letter country code Amazon searches by.
+  AMAZON: {
+    placeholder: 'IND',
+    url: 'amazon.jobs/en/search?country=',
+    token: 'IND',
+    note: 'A three-letter country code: IND for India.',
+  },
+  // Not an ATS: the token is the country site code in Capgemini's careers URL.
+  CAPGEMINI: {
+    placeholder: 'in-en',
+    url: 'capgemini.com/',
+    token: 'in-en',
+    suffix: '/careers',
   },
 };
 

@@ -66,6 +66,20 @@ jobx:
       # earlier, once the newest-first list runs past the TTL; this only bounds
       # a board whose dates we can't read. WARN logged when hit.
       max-pages: 60
+    avature:
+      # Avature serves 10 postings a page, newest first. Paging normally stops
+      # after two pages with nothing new; this only bounds a board's first
+      # fetch (Deloitte USI: ~620 postings = 62 pages). WARN logged when hit.
+      max-pages: 70
+    amazon:
+      # amazon.jobs pages hold 100 (more is an error). The list is newest-first,
+      # so paging normally stops after a page or two past the TTL; 25 pages =
+      # 2,500 jobs only bounds a board whose dates we can't read.
+      max-pages: 25
+    capgemini:
+      # 100 a page. The list isn't in date order, so every page is read
+      # (India: ~710 rows, 8 pages). WARN logged when the cap is hit.
+      max-pages: 20
   retention:
     # Jobx is about applying before the aggregators pick a role up. Past this
     # window that race is lost, so the posting is deleted and tombstoned (the

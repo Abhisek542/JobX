@@ -1,5 +1,6 @@
 package com.jobx.fetcher;
 
+import com.jobx.fetcher.BoardTokens.AvatureToken;
 import com.jobx.fetcher.BoardTokens.WorkdayToken;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -74,6 +75,42 @@ class BoardTokensTest {
     }
 
     @Nested
+    @DisplayName("Amazon country codes")
+    class AmazonCountries {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"IND", "ind", "Ind"})
+        void acceptsThreeLettersUpperCased(String token) {
+            assertEquals("IND", BoardTokens.requireIso3Country(token));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"IN", "INDI", "IN1", "IND&x=1", "IND#", "../", " IND", "I-D", "IND\n"})
+        void rejectsAnythingElse(String token) {
+            assertThrows(AtsFetchException.class, () -> BoardTokens.requireIso3Country(token));
+        }
+    }
+
+    @Nested
+    @DisplayName("Capgemini site codes")
+    class CapgeminiSites {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"in-en", "IN-EN", "fr-fr"})
+        void acceptsXxDashXxLowerCased(String token) {
+            assertEquals(token.toLowerCase(), BoardTokens.requireCapgeminiSite(token));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"in", "in_en", "in-en-x", "in-en&size=9999", "in/en", "../", "i1-en", " in-en"})
+        void rejectsAnythingElse(String token) {
+            assertThrows(AtsFetchException.class, () -> BoardTokens.requireCapgeminiSite(token));
+        }
+    }
+
+    @Nested
     @DisplayName("Workday tenant/wdN/site tokens")
     class Workday {
 
@@ -117,6 +154,63 @@ class BoardTokensTest {
         @ValueSource(strings = {"evil.com#/wd5/Site", "a.b/wd5/Site", "x@y/wd5/Site"})
         void rejectsAHostileTenant(String token) {
             assertThrows(AtsFetchException.class, () -> WorkdayToken.parse(token));
+        }
+    }
+
+    @Nested
+    @DisplayName("Avature host/portal tokens")
+    class Avature {
+
+        @Test
+        void roundTripsARealTokenLowerCased() {
+            AvatureToken token = AvatureToken.parse("UsiJobs.Deloitte.com/careersUSI");
+            assertEquals("usijobs.deloitte.com", token.host());
+            assertEquals("careersusi", token.portal());
+            assertEquals("usijobs.deloitte.com/careersusi", token.token());
+        }
+
+        @Test
+        void acceptsAnAvatureNetHost() {
+            assertEquals("deloitteus.avature.net/careers",
+                    AvatureToken.parse("deloitteus.avature.net/careers").token());
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"usijobs.deloitte.com", "usijobs.deloitte.com/", "/careers",
+                "usijobs.deloitte.com/en_US/careers", "usijobs.deloitte.com/careers/x"})
+        void rejectsTheWrongShape(String token) {
+            assertThrows(AtsFetchException.class, () -> AvatureToken.parse(token));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "localhost/careers",            // no dot: not a public hostname
+                "127.0.0.1/careers",            // IP literal
+                "169.254.169.254/careers",      // metadata endpoint
+                "[::1]/careers",                // IPv6 literal
+                "evil.com#/careers",
+                "evil.com:8080/careers",
+                "user@evil.com/careers",
+                "evil.com%2f/careers",
+                "-evil.com/careers",
+                "evil..com/careers",
+                "evil.com./careers"})
+        void rejectsAHostileHost(String token) {
+            assertThrows(AtsFetchException.class, () -> AvatureToken.parse(token));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"acme.com/..", "acme.com/_cms", "acme.com/7", "acme.com/car eers",
+                "acme.com/careers?x", "acme.com/careers#"})
+        void rejectsABadPortal(String token) {
+            assertThrows(AtsFetchException.class, () -> AvatureToken.parse(token));
+        }
+
+        @Test
+        void rejectsAnOverlongHost() {
+            String host = ("a".repeat(60) + ".").repeat(5) + "com";
+            assertThrows(AtsFetchException.class, () -> AvatureToken.parse(host + "/careers"));
         }
     }
 }
