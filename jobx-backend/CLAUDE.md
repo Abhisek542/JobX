@@ -862,11 +862,9 @@ Detect ATS from careers URL, hit that platform's public job API directly:
 - Tiers:
   - **API tier (JSON):** Workday, Rippling, BambooHR.
   - **HTML tier (jsoup):** Jobvite, JazzHR, Gusto, Avature.
-  - **Not supported:** iCIMS (dropped), Zwayam (bot wall), Recruitee (`{sub}.recruitee.com/api/offers/`
   - **Single-company sources (JSON, not ATSes):** Amazon, Capgemini. Kept out of the
     marketing platform lists (auth hero, landing `READABLE_BOARDS`).
-  - **HTML tier (jsoup):** Jobvite, JazzHR, Gusto.
-  - **Not supported:** iCIMS (dropped), Recruitee (`{sub}.recruitee.com/api/offers/`
+  - **Not supported:** iCIMS (dropped), Zwayam (bot wall), Recruitee (`{sub}.recruitee.com/api/offers/`
     unverified, not planned).
 - Rules for adding a platform:
   - **A platform is watchable only if it has a registered fetcher.** Enforced in
@@ -923,15 +921,12 @@ Detect ATS from careers URL, hit that platform's public job API directly:
 wall or a robots.txt refusal. Its rules are in the PR E entry under
 "Add-company improvements" below.
 
-**Twelve platforms are implemented**: Greenhouse, Lever, Ashby and Workable
+**Twelve ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable
 (2026-08-02), SmartRecruiters (2026-08-29), Workday, Rippling, BambooHR, Jobvite,
-JazzHR and Gusto (2026-10-04), and Avature (2026-11-14, live-tested against
-Deloitte USI with the fetcher on the real site, not yet end to end in the app). Workday, Rippling, BambooHR and Jobvite were
-**Eleven ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable
-(2026-08-02), SmartRecruiters (2026-08-29), and Workday, Rippling, BambooHR, Jobvite,
-JazzHR and Gusto (2026-10-04). Two single-company sources were added on 2026-11-14:
-Amazon and Capgemini (fetchers live-tested against the real APIs, not yet run end
-to end in the app). Workday, Rippling, BambooHR and Jobvite were
+JazzHR and Gusto (2026-10-04), and Avature (2026-11-14). Two single-company sources
+were added on 2026-11-14: Amazon and Capgemini. Avature (Deloitte USI), Amazon and
+Capgemini were run end to end in the app on 2026-11-14 (resolve → watch → Check now
+→ re-check with nothing new; add-missing-companies PR 5). Workday, Rippling, BambooHR and Jobvite were
 live-tested against the real sites. JazzHR was run end to end in the app on
 2026-10-25 (add → watch → fetch → feed, dead and broken tokens; results and a
 TTL-boundary bug in `docs/ats-test-data.md`). **Gusto is blocked as of 2026-10-25:**
@@ -1146,7 +1141,9 @@ you; that suite is the guard against a third silent-matching bug.
 User            (id, email, password_hash, role, created_at)
 FilterProfile   (id, user_id, keywords[], exclude_words[], exp_min, exp_max)
 Company         (id, ats_platform, board_token, display_name,        ← since V4
-                 last_fetched_at, last_fetch_status, last_fetch_error)
+                 last_fetched_at, last_fetch_status, last_fetch_error,
+                 featured)   ← featured since V12: the hand-checked beta list
+                               (beta-company-list.md); set only by migrations
 WatchedCompany  (id, user_id, company_id, status)   ← join row since V4
 Job             (id, company_id → companies, external_id, title, description,
                  location, exp_min, exp_max, apply_url, posted_at, ats_platform,

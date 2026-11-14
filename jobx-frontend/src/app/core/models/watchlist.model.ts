@@ -189,8 +189,8 @@ export const TOKEN_HINTS: Record<
     placeholder: 'usijobs.deloitte.com/careersusi',
     url: 'https://',
     token: 'usijobs.deloitte.com/careersusi',
-  suffix: '/SearchJobs',
-  note: 'Enter it as host/portal, e.g. usijobs.deloitte.com/careersusi.',
+    suffix: '/SearchJobs',
+    note: 'Enter it as host/portal, e.g. usijobs.deloitte.com/careersusi.',
   },
   // Not an ATS: the token is the three-letter country code Amazon searches by.
   AMAZON: {
