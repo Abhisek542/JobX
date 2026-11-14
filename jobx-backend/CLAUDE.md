@@ -808,6 +808,18 @@ Detect ATS from careers URL, hit that platform's public job API directly:
   but the app's own client is not challenged (20/20 × 200). A challenge is a FAILED
   fetch, never retried; every detail call waits 1 s (robots.txt Crawl-delay). Built
   2026-10-04.
+- Amazon (`AMAZON`, not an ATS): `GET www.amazon.jobs/en/search.json?country={ISO3}&sort=recent&result_limit=100&offset=N`.
+  One call carries everything (description, qualifications, `posted_date`). The
+  token is the country (`IND`), validated by `BoardTokens.requireIso3Country`. Pages
+  are 100 (more returns `jobs: null`), newest-first, so paging stops once it is past
+  the TTL. An unknown country is an empty 200. Never probed. Built 2026-11-14.
+- Capgemini (`CAPGEMINI`, not an ATS): `GET cg-jobstream-api.azurewebsites.net/api/job-search?page=N&size=100&country_code={site}`.
+  One call. The token is the site code (`in-en`), validated by
+  `BoardTokens.requireCapgeminiSite`. `page` is 1-based, and the list is in no date
+  order, so every page is read. There is no posting date: `indexed_at` (first
+  indexed) is used. An unknown site is an empty 200. Never probed. Built 2026-11-14.
+  Plan for these two and the next ones (Persistent/Zwayam, Deloitte USI/Avature):
+  `docs/add-missing-companies-plan.md` (repo root).
 - iCIMS: **dropped 2026-10-25, will not be built.** Customers have moved to "iCIMS
   Career Sites", a JSON `/api/jobs` on the customer's *own* domain, which would need
   custom-domain tokens. `ICIMS` stays recognised but not watchable: a pasted iCIMS
@@ -832,6 +844,8 @@ Detect ATS from careers URL, hit that platform's public job API directly:
     UNSUPPORTED included. The modal's dead end names the platform.
 - Tiers:
   - **API tier (JSON):** Workday, Rippling, BambooHR.
+  - **Single-company sources (JSON, not ATSes):** Amazon, Capgemini. Kept out of the
+    marketing platform lists (auth hero, landing `READABLE_BOARDS`).
   - **HTML tier (jsoup):** Jobvite, JazzHR, Gusto.
   - **Not supported:** iCIMS (dropped), Recruitee (`{sub}.recruitee.com/api/offers/`
     unverified, not planned).
@@ -890,9 +904,11 @@ Detect ATS from careers URL, hit that platform's public job API directly:
 wall or a robots.txt refusal. Its rules are in the PR E entry under
 "Add-company improvements" below.
 
-**Eleven platforms are implemented**: Greenhouse, Lever, Ashby and Workable
+**Eleven ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable
 (2026-08-02), SmartRecruiters (2026-08-29), and Workday, Rippling, BambooHR, Jobvite,
-JazzHR and Gusto (2026-10-04). Workday, Rippling, BambooHR and Jobvite were
+JazzHR and Gusto (2026-10-04). Two single-company sources were added on 2026-11-14:
+Amazon and Capgemini (fetchers live-tested against the real APIs, not yet run end
+to end in the app). Workday, Rippling, BambooHR and Jobvite were
 live-tested against the real sites. JazzHR was run end to end in the app on
 2026-10-25 (add → watch → fetch → feed, dead and broken tokens; results and a
 TTL-boundary bug in `docs/ats-test-data.md`). **Gusto is blocked as of 2026-10-25:**
