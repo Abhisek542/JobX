@@ -1,6 +1,6 @@
 # Add the missing companies (Amazon, Capgemini, Persistent, Deloitte USI), then add them and PwC to the beta list
 
-> Status (2026-11-14): **PR 3 stopped at its recon gate** (Zwayam not supported) and **PR 4 built** (Avature). PRs 1, 2 and 5 aren't built yet. See the outcome notes under PR 3 and PR 4.
+> Status (2026-11-14): **PRs 1, 2 and 4 built**, **PR 3 stopped at its recon gate** (Zwayam not supported), and **PR 5 built** as part of V12 (see its outcome note). See the outcome notes under PR 3, PR 4 and PR 5.
 >
 > Original status (2026-11-13): planned, not implemented. Decisions:
 > - **4 companies**, skipping Google and EPAM because their robots.txt tells crawlers to stay away (Google: `/jobs/results?page=`; EPAM: `/api`).
@@ -132,7 +132,29 @@ Follow the existing checklist in `jobx-backend/new-ats-add.md`. Model each fetch
 - **Parser:** detect from page HTML with the `avature\.portal\.` fingerprint plus the URL path `/{locale}/{portal}`. Add a `HOST_HINTS` entry for `avature\.net`.
 - **Go/no-go:** if neither the HTML nor the feed can give the full or newest list, stop and leave Deloitte USI unsupported.
 
-### PR 5: Featured batch (PwC + the companies that passed)
+### PR 5: Featured batch (PwC + the companies that passed) — BUILT 2026-11-14
+
+> **Outcome: built.** The beta plan hadn't shipped, so, per the dependency note
+> below, the batch went into **`V12__featured_companies.sql`**. That migration
+> adds the `featured` column and upserts the beta plan's 22 companies plus PwC,
+> Amazon, Capgemini and Deloitte USI (26 rows). `Company` gained the `featured`
+> field. Nothing reads the flag yet; the catalog endpoint, curated gates and
+> chooser are still the beta plan's job (its V12 step is done).
+>
+> In-app test, 2026-11-14, open mode, against a scratch copy of the dev DB with
+> Flyway applying V12 at startup:
+>
+> | Company | Resolve (URL mode) | Check now #1 | Check now #2 |
+> |---|---|---|---|
+> | PwC | `pwc.in/careers/experienced-jobs.html` → SNIFF WORKDAY, 3,730 roles. `pwc.in/careers.html` finds nothing | 265 new (49 in India), 184 s | 0 new |
+> | Amazon | URL → AMAZON `IND`, 2,084 roles, India titles | 181 new (173 India), 41 s | 0 new, 50 s |
+> | Capgemini | URL → CAPGEMINI `in-en`, 708 roles | 60 new (all India), 6 s | 0 new |
+> | Deloitte USI | SNIFF → AVATURE `usijobs.deloitte.com/careersusi`, 617 roles | 26 new, 129 s | 0 new |
+>
+> No stored job was older than 6 days, and every board's health was SUCCESS.
+> The same branch also repairs merge damage on main from the PR 1+2 / PR 3+4
+> merges: `AtsPlatform.java`, `AtsUrlParserTest.java` and `watchlist.model.ts`
+> no longer compiled.
 Run the beta plan's testing steps on each company in open mode (`jobx.catalog.curated=false`):
 1. paste the URL;
 2. check the confirm card has the right company name and sample titles;

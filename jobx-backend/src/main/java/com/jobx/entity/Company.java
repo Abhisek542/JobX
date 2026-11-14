@@ -108,6 +108,13 @@ public class Company {
     @Column(name = "crawl_mode")
     private CrawlMode crawlMode;
 
+    /**
+     * On the hand-checked list beta users choose from (V12). Set only by
+     * migrations, never by the app: a company a user adds is not featured.
+     */
+    @Column(nullable = false)
+    private boolean featured;
+
     public boolean hasMoveProposal() {
         return movedToPlatform != null && movedToToken != null;
     }

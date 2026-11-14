@@ -1,6 +1,8 @@
 # Beta company list: replace "Add company" with "Choose companies"
 
-> **Status (2026-11-13): planned, not implemented.** Nothing has been built yet. Next step: test the companies the user provides one at a time (see "Candidate companies" at the end), then add the ones that pass to the list.
+> **Status (2026-11-14): step 1 (`V12__featured_companies.sql`) built**, with batch 1 from `docs/add-missing-companies-plan.md` PR 5 (PwC, Amazon, Capgemini, Deloitte USI) folded in: 26 featured companies. Steps 2–11 are not built.
+>
+> Original status (2026-11-13): planned, not implemented. Next step: test the companies the user provides one at a time (see "Candidate companies" at the end), then add the ones that pass to the list.
 
 ## Context
 For the beta, users should watch only companies we have checked, not add their own. Live checks on 2026-11-13 confirmed 22 Indian companies (Accenture included) as real, correctly identified, and fetching. Everything to do with add-company (resolver, smart crawler, URL mode, the 712-line `add-company-modal.ts`) **stays in the codebase untouched**. It is switched off by one config flag and comes back later. More companies will join the list in batches, after each one is tested.
@@ -147,12 +149,12 @@ How each candidate is tested:
 
 | Company | Platform | Token | Live | Right company | India roles | New 6d / 30d | Fetches in Jobx | Verdict |
 |---|---|---|---|---|---|---|---|---|
-| PwC (India) | WORKDAY | pwc/wd3/Global_Experienced_Careers | Yes | Yes. Global PwC board; India roles are at the Bengaluru and Kolkata centres | ~108 of 3,731 | ~8 / ~35 (India) | Yes. The resolver reads pwc.in to this board; 3,731 roles | **Pass, with a caveat:** the board is global, like Accenture, so India-only users rely on their location filter |
-| Capgemini | CUSTOM (own API) | capgemini.com/in-en job search | Yes | Yes ("Capgemini India") | 728 | ~172 / ~518 (by `updated_at`) | **Partly.** The crawler sees only the first 11 jobs; `size=` is ignored | **Fail for now:** the crawler sees 11 of 728 jobs |
+| PwC (India) | WORKDAY | pwc/wd3/Global_Experienced_Careers | Yes | Yes. Global PwC board; India roles are at the Bengaluru and Kolkata centres | ~108 of 3,731 | ~8 / ~35 (India) | Yes (2026-11-14): resolved from `pwc.in/careers/experienced-jobs.html` (not `careers.html`); first fetch 265 jobs, 49 India; re-fetch 0 new | **Pass, in V12.** Caveat: the board is global, like Accenture, so India-only users rely on their location filter |
+| Capgemini | CAPGEMINI | in-en | Yes | Yes ("Capgemini India") | 708 | ~172 / ~518 (by `updated_at`) | Yes (2026-11-14, after PR 2): 708 roles on resolve; first fetch 60 jobs in the TTL, all India; re-fetch 0 new | **Pass, in V12** |
 | Persistent | Zwayam (unsupported) | careers.persistent.com | Yes | n/a | n/a | n/a | No. The resolver finds nothing (Angular app on the Zwayam ATS) | **Fail, final (2026-11-14):** PR 3 recon showed careers.persistent.com and public.zwayam.com never answer Jobx's honest client (bot wall), so Zwayam won't be built |
-| Deloitte USI | AVATURE | usijobs.deloitte.com/careersusi | Yes | Yes (2026-11-14, PR 4). The resolver now sniffs the page's Avature meta tags to this board | All 617 (India offices of Deloitte US) | 26 in 6 days | Fetcher live-tested, not yet in the app | **Pending the in-app test** (open mode: paste, watch, Check now). Was a fail before the Avature fetcher |
+| Deloitte USI | AVATURE | usijobs.deloitte.com/careersusi | Yes | Yes (2026-11-14, PR 4). The resolver sniffs the page's Avature meta tags to this board | All 617 (India offices of Deloitte US) | 26 in 6 days | Yes (2026-11-14): first fetch 26 jobs; re-fetch 0 new | **Pass, in V12** |
 | EPAM | Own site | careers.epam.com | Yes | n/a | 703 total (API) | n/a | No. The crawler is stopped as `BOT_PROTECTED` | **Fail:** the site blocks crawlers |
-| Amazon (India) | CUSTOM (own site) | amazon.jobs/en/search?country=IND&sort=recent | Yes | Yes | 2,106 | 78 of the newest 100 posted in the last 6 days | **Partly.** The crawler sees only 10 jobs per page | **Fail for now:** the crawler sees 10 of about 2,100 jobs |
+| Amazon (India) | AMAZON | IND | Yes | Yes | 2,084 | 78 of the newest 100 posted in the last 6 days | Yes (2026-11-14, after PR 1): first fetch 181 jobs, 173 India; re-fetch 0 new | **Pass, in V12.** Caveat: a large board, so the feed relies on role filters |
 | Google | Own site | google.com/about/careers | Yes | n/a | n/a | n/a | No. The resolver finds nothing, even with `?location=India` | **Fail:** the site is JavaScript-only and the crawler finds no jobs |
 
 Tested 2026-11-13 with the real local resolver (`POST /watchlist/resolve`, URL mode, read-only) and the public APIs.
