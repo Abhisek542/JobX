@@ -234,3 +234,29 @@
   font-size: 12.5px;
   line-height: 1.5;
 }
+
+@media (max-width: 700px) {
+  .panel-head {
+    padding: 14px 15px 9px;
+  }
+
+  .panel-body {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .health-top {
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .company-row {
+    gap: 10px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .check-btn {
+    padding: 7px 10px;
+  }
+}
