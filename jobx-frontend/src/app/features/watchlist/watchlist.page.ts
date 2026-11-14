@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MovedTo, WatchedCompanyResponse, PLATFORM_LABEL } from '../../core/models/watchlist.model';
+import { CatalogStore } from '../../core/services/catalog.store';
 import { UiStore } from '../../core/services/ui.store';
 import { WatchlistStore } from '../../core/services/watchlist.store';
 import {
@@ -43,7 +44,7 @@ import { Icon } from '../../shared/ui/icon';
           body="Nothing is watched yet. Add a company and Jobx polls its careers board every 30 minutes, scoring each new posting against your keywords."
         >
           <button class="btn btn-primary" type="button" (click)="ui.openAddCompany()">
-            Add company
+            {{ catalog.addLabel() }}
           </button>
         </app-empty-state>
       } @else {
@@ -154,7 +155,8 @@ import { Icon } from '../../shared/ui/icon';
                   </div>
                 }
 
-                @if (store.visibleMove(company); as moved) {
+                <!-- Curated beta: a moved featured board is fixed by a migration, not a click. -->
+                @if (!catalog.curated() && store.visibleMove(company); as moved) {
                   <div class="wl-move" role="status">
                     <app-icon name="info" size="sm" />
                     <span class="txt">
@@ -203,6 +205,7 @@ import { Icon } from '../../shared/ui/icon';
 export class WatchlistPage {
   protected readonly store = inject(WatchlistStore);
   protected readonly ui = inject(UiStore);
+  protected readonly catalog = inject(CatalogStore);
 
   protected readonly confirmingId = signal<string | null>(null);
   protected readonly health = this.store.health;

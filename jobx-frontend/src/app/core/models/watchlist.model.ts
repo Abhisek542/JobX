@@ -282,6 +282,19 @@ export interface CompanySearchResponse {
   alreadyWatched: boolean;
 }
 
+/** One featured company in GET /companies/catalog (com.jobx.dto.CatalogCompanyResponse). */
+export type CatalogCompany = CompanySearchResponse;
+
+/**
+ * GET /companies/catalog. `curated` is the backend's jobx.catalog.curated flag:
+ * true during the beta, when users choose from this list instead of adding
+ * their own boards.
+ */
+export interface CatalogResponse {
+  curated: boolean;
+  companies: CatalogCompany[];
+}
+
 export interface UnsupportedBoardReportRequest {
   query: string;
   platformHint: AtsPlatform | null;

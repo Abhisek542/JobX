@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 import { map } from 'rxjs';
 import { MatchStatus } from '../../core/models/match.model';
+import { CatalogStore } from '../../core/services/catalog.store';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
 import { ToastService } from '../../core/services/toast.service';
 import { UiStore } from '../../core/services/ui.store';
@@ -159,7 +160,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
         body="Jobx only reads boards you're watching. Add a company and Jobx checks its careers page every 30 minutes — you see new roles before they reach the aggregators."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openAddCompany()">
-          Add company
+          {{ catalog.addLabel() }}
         </button>
       </app-empty-state>
     } @else if (profile.needsOnboarding()) {
@@ -198,6 +199,7 @@ export class MatchFeed {
   protected readonly watchlist = inject(WatchlistStore);
   protected readonly profile = inject(FilterProfileStore);
   protected readonly ui = inject(UiStore);
+  protected readonly catalog = inject(CatalogStore);
   private readonly toasts = inject(ToastService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);

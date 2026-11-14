@@ -1,6 +1,6 @@
 # Beta company list: replace "Add company" with "Choose companies"
 
-> **Status (2026-11-14): step 1 (`V12__featured_companies.sql`) built**, with batch 1 from `docs/add-missing-companies-plan.md` PR 5 (PwC, Amazon, Capgemini, Deloitte USI) folded in: 26 featured companies. Steps 2–11 are not built.
+> **Status (2026-11-14): step 1 (`V12__featured_companies.sql`) built**, with batch 1 from `docs/add-missing-companies-plan.md` PR 5 (PwC, Amazon, Capgemini, Deloitte USI) folded in: 26 featured companies. **Steps 2–11 built 2026-11-14** on `task/company_list_impl`: V13 cleanup, `jobx.catalog.curated` (env `JOBX_CATALOG_CURATED`, default true), `GET /companies/catalog`, the 403 gates, `CatalogStore`, the `ChooseCompaniesModal` and the landing copy. V12+V13 were checked on a copy of the dev DB (26 featured; 6 watches and 3 matches removed) and the API was checked live in both modes. Not yet clicked through in a browser.
 >
 > Original status (2026-11-13): planned, not implemented. Next step: test the companies the user provides one at a time (see "Candidate companies" at the end), then add the ones that pass to the list.
 

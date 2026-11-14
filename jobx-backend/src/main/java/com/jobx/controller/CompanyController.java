@@ -1,9 +1,14 @@
 package com.jobx.controller;
 
+import com.jobx.dto.CatalogCompanyResponse;
+import com.jobx.dto.CatalogResponse;
 import com.jobx.dto.CompanySearchResponse;
 import com.jobx.entity.User;
+import com.jobx.repository.CompanyRepository;
+import com.jobx.repository.WatchedCompanyRepository;
 import com.jobx.resolve.CompanyResolver;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -11,6 +16,9 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * The add-company typeahead.
@@ -31,6 +39,15 @@ import java.util.List;
 public class CompanyController {
 
     private final CompanyResolver companyResolver;
+    private final CompanyRepository companyRepository;
+    private final WatchedCompanyRepository watchedCompanyRepository;
+
+    /**
+     * Beta mode (beta-company-list.md). Field-injected, like the gate in
+     * WatchlistController, so constructor-built tests default to open mode.
+     */
+    @Value("${jobx.catalog.curated:false}")
+    private boolean curated;
 
     /**
      * Boards whose name or token contains {@code q}. Runs on keystrokes, so it
@@ -41,5 +58,23 @@ public class CompanyController {
     public List<CompanySearchResponse> search(@AuthenticationPrincipal User user,
                                               @RequestParam(name = "q", required = false) String q) {
         return companyResolver.search(user, q);
+    }
+
+    /**
+     * The featured companies, for the beta "Choose companies" picker, with
+     * whether the caller already watches each. Database only, no network.
+     * The list is returned in open mode too; {@code curated} tells the
+     * dashboard which add flow to show.
+     */
+    @GetMapping("/catalog")
+    public CatalogResponse catalog(@AuthenticationPrincipal User user) {
+        Set<UUID> watched = watchedCompanyRepository.findByUser(user).stream()
+                .map(w -> w.getCompany().getId())
+                .collect(Collectors.toSet());
+        List<CatalogCompanyResponse> companies = companyRepository.findByFeaturedTrueOrderByDisplayNameAsc()
+                .stream()
+                .map(c -> CatalogCompanyResponse.from(c, watched.contains(c.getId())))
+                .toList();
+        return new CatalogResponse(curated, companies);
     }
 }

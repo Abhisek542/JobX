@@ -1,11 +1,13 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { AuthStore } from '../../core/services/auth.store';
+import { CatalogStore } from '../../core/services/catalog.store';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
 import { UiStore } from '../../core/services/ui.store';
 import { WatchlistStore } from '../../core/services/watchlist.store';
 import { FeedStore } from '../../features/dashboard/feed.store';
 import { AddCompanyModal } from '../overlays/add-company-modal';
+import { ChooseCompaniesModal } from '../overlays/choose-companies-modal';
 import { FilterProfileModal } from '../overlays/filter-profile-modal';
 import { Icon } from '../ui/icon';
 import { ActionBar } from './action-bar';
@@ -25,7 +27,7 @@ import { Sidebar } from './sidebar';
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AddCompanyModal, FilterProfileModal, Icon, RouterOutlet, Sidebar],
+  imports: [AddCompanyModal, ChooseCompaniesModal, FilterProfileModal, Icon, RouterOutlet, Sidebar],
   template: `
     <div class="app" [class.nav-collapsed]="ui.navCollapsed()">
       <app-sidebar
@@ -55,7 +57,12 @@ import { Sidebar } from './sidebar';
     </div>
 
     @if (ui.addCompanyOpen()) {
-      <app-add-company-modal (closed)="ui.closeAddCompany()" />
+      <!-- Beta: the curated list. The open add-company flow stays, behind the flag. -->
+      @if (catalog.curated()) {
+        <app-choose-companies-modal (closed)="ui.closeAddCompany()" />
+      } @else {
+        <app-add-company-modal (closed)="ui.closeAddCompany()" />
+      }
     }
     @if (ui.preferencesOpen()) {
       <app-filter-profile-modal (closed)="ui.closePreferences()" />
@@ -69,12 +76,14 @@ export class AppShell {
   private readonly feed = inject(FeedStore);
   private readonly watchlist = inject(WatchlistStore);
   private readonly profile = inject(FilterProfileStore);
+  protected readonly catalog = inject(CatalogStore);
 
   constructor() {
     // One load per session; individual actions force-refresh when they change data.
     this.feed.load();
     this.watchlist.load();
     this.profile.load();
+    this.catalog.load();
   }
 
   protected signOut(): void {

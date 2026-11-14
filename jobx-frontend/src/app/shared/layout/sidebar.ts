@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { AuthStore } from '../../core/services/auth.store';
+import { CatalogStore } from '../../core/services/catalog.store';
 import { WatchlistStore } from '../../core/services/watchlist.store';
 import { FeedStore } from '../../features/dashboard/feed.store';
 import { Icon } from '../ui/icon';
@@ -67,7 +68,7 @@ import { Icon } from '../ui/icon';
           <p>More boards means more first-look roles before they reach the aggregators.</p>
           <button class="btn btn-outline btn-sm" type="button" (click)="addCompany.emit()">
             <app-icon name="plus" size="xs" />
-            Add company
+            {{ catalog.addLabel() }}
           </button>
         </div>
 
@@ -98,6 +99,7 @@ import { Icon } from '../ui/icon';
 })
 export class Sidebar {
   protected readonly auth = inject(AuthStore);
+  protected readonly catalog = inject(CatalogStore);
   private readonly feed = inject(FeedStore);
   private readonly watchlist = inject(WatchlistStore);
 

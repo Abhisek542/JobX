@@ -40,10 +40,12 @@ const FOCUSABLE =
 export class OverlayShell implements AfterViewInit, OnDestroy {
   readonly variant = input<'modal' | 'drawer'>('modal');
   readonly label = input('');
+  /** A wider modal, for grids such as the company chooser. */
+  readonly wide = input(false);
   readonly closed = output<void>();
 
   protected readonly panelClass = computed(() =>
-    this.variant() === 'drawer' ? 'drawer' : 'modal',
+    this.variant() === 'drawer' ? 'drawer' : this.wide() ? 'modal modal-wide' : 'modal',
   );
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);

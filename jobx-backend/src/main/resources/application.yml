@@ -54,6 +54,13 @@ spring:
     locations: classpath:db/migration
 
 jobx:
+  catalog:
+    # Beta: users choose from the featured (hand-checked) companies only, and
+    # the add-company paths that reach the network (resolve, catalog preview,
+    # move) are closed. false brings back the open add-company flow; use
+    # JOBX_CATALOG_CURATED=false locally to test a new company before it is
+    # featured (beta-company-list.md, "Adding more companies later").
+    curated: ${JOBX_CATALOG_CURATED:true}
   fetch:
     interval-ms: 1800000    # 30 minutes — override to 60000 for local dev testing
     manual-cooldown-ms: 300000   # 5 min between manual "Check now" fetches per company
