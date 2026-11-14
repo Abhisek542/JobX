@@ -75,6 +75,42 @@ class BoardTokensTest {
     }
 
     @Nested
+    @DisplayName("Amazon country codes")
+    class AmazonCountries {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"IND", "ind", "Ind"})
+        void acceptsThreeLettersUpperCased(String token) {
+            assertEquals("IND", BoardTokens.requireIso3Country(token));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"IN", "INDI", "IN1", "IND&x=1", "IND#", "../", " IND", "I-D", "IND\n"})
+        void rejectsAnythingElse(String token) {
+            assertThrows(AtsFetchException.class, () -> BoardTokens.requireIso3Country(token));
+        }
+    }
+
+    @Nested
+    @DisplayName("Capgemini site codes")
+    class CapgeminiSites {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"in-en", "IN-EN", "fr-fr"})
+        void acceptsXxDashXxLowerCased(String token) {
+            assertEquals(token.toLowerCase(), BoardTokens.requireCapgeminiSite(token));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"in", "in_en", "in-en-x", "in-en&size=9999", "in/en", "../", "i1-en", " in-en"})
+        void rejectsAnythingElse(String token) {
+            assertThrows(AtsFetchException.class, () -> BoardTokens.requireCapgeminiSite(token));
+        }
+    }
+
+    @Nested
     @DisplayName("Workday tenant/wdN/site tokens")
     class Workday {
 

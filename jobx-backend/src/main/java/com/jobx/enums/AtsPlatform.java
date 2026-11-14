@@ -26,6 +26,15 @@ public enum AtsPlatform {
      * goes through SafeUrlFetcher's address guard (add-missing-companies PR 4).
      */
     AVATURE,
+     * Amazon's own job search (amazon.jobs), not an ATS: one company, one JSON
+     * API. The board token is an ISO-3 country code ({@code IND}).
+     */
+    AMAZON,
+    /**
+     * Capgemini's own job search API, not an ATS. The board token is a
+     * country site code ({@code in-en}).
+     */
+    CAPGEMINI,
     /**
      * A careers page on the company's own site, read by the smart crawler
      * (add-company PR E). The board token is the canonical careers URL. Never
