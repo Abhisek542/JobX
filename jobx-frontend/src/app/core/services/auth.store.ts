@@ -5,6 +5,7 @@ import { AuthResponse, LoginRequest, RegisterRequest, Session } from '../models/
 import { FeedStore } from '../../features/dashboard/feed.store';
 import { displayName, initials } from '../util/identity';
 import { readStorage, removeStorage, writeStorage } from '../util/storage';
+import { CatalogStore } from './catalog.store';
 import { FilterProfileStore } from './filter-profile.store';
 import { ToastService } from './toast.service';
 import { UiStore } from './ui.store';
@@ -29,6 +30,7 @@ export class AuthStore {
   private readonly feed = inject(FeedStore);
   private readonly watchlist = inject(WatchlistStore);
   private readonly profile = inject(FilterProfileStore);
+  private readonly catalog = inject(CatalogStore);
   private readonly toasts = inject(ToastService);
   private readonly ui = inject(UiStore);
 
@@ -64,6 +66,7 @@ export class AuthStore {
     this.feed.reset();
     this.watchlist.reset();
     this.profile.reset();
+    this.catalog.reset();
     this.toasts.clear();
     this.ui.reset();
   }

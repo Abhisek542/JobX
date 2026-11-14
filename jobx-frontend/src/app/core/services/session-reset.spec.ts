@@ -10,6 +10,7 @@ import { MatchResponse } from '../models/match.model';
 import { FilterProfileResponse } from '../models/filter-profile.model';
 import { WatchedCompanyResponse } from '../models/watchlist.model';
 import { AuthStore } from './auth.store';
+import { CatalogStore } from './catalog.store';
 import { FilterProfileStore } from './filter-profile.store';
 import { ToastService } from './toast.service';
 import { UiStore } from './ui.store';
@@ -76,20 +77,24 @@ describe('sign-out resets every per-user store', () => {
     const feed = TestBed.inject(FeedStore);
     const watchlist = TestBed.inject(WatchlistStore);
     const profile = TestBed.inject(FilterProfileStore);
+    const catalog = TestBed.inject(CatalogStore);
     feed.load();
     watchlist.load();
     profile.load();
+    catalog.load();
     http.expectOne(`${API}/matches`).flush([MATCH]);
     http.expectOne(`${API}/watchlist`).flush([COMPANY]);
     http.expectOne(`${API}/profile/filter`).flush(PROFILE);
-    return { feed, watchlist, profile };
+    http.expectOne(`${API}/companies/catalog`).flush({ curated: true, companies: [] });
+    return { feed, watchlist, profile, catalog };
   }
 
   it('clears loaded data, view state, toasts and overlays', () => {
     const auth = TestBed.inject(AuthStore);
     const toasts = TestBed.inject(ToastService);
     const ui = TestBed.inject(UiStore);
-    const { feed, watchlist, profile } = loadEverything();
+    const { feed, watchlist, profile, catalog } = loadEverything();
+    expect(catalog.curated()).toBe(true);
 
     feed.setQuery('engineer');
     feed.setStatusFilter('NEW');
@@ -117,6 +122,8 @@ describe('sign-out resets every per-user store', () => {
     expect(profile.needsOnboarding()).toBe(false);
     expect(toasts.toasts()).toEqual([]);
     expect(ui.addCompanyOpen()).toBe(false);
+    expect(catalog.curated()).toBe(false);
+    expect(catalog.loaded()).toBe(false);
   });
 
   it('lets the next session load fresh data instead of early-returning', () => {

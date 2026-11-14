@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { CatalogStore } from '../../core/services/catalog.store';
 import { WatchlistStore } from '../../core/services/watchlist.store';
 import { WatchedCompanyResponse } from '../../core/models/watchlist.model';
 import { companyStatusLine } from '../../core/util/watchlist-status';
@@ -28,12 +29,17 @@ import { Icon } from '../ui/icon';
       <div class="panel-body">
         @if (store.isEmpty()) {
           <p class="panel-empty">
-            You're not watching any boards yet. Jobx only sees companies you add — each one is a
-            feed you read before the aggregators do.
+            @if (catalog.curated()) {
+              You're not watching any boards yet. Pick from the companies Jobx already reads — each
+              one is a feed you see before the aggregators do.
+            } @else {
+              You're not watching any boards yet. Jobx only sees companies you add — each one is a
+              feed you read before the aggregators do.
+            }
           </p>
           <button class="btn btn-outline btn-sm" type="button" (click)="addCompany.emit()">
             <app-icon name="plus" size="xs" />
-            Add your first company
+            {{ catalog.curated() ? 'Choose your companies' : 'Add your first company' }}
           </button>
         } @else {
           <div class="health-top">
@@ -87,6 +93,7 @@ import { Icon } from '../ui/icon';
 })
 export class WatchlistHealthCard {
   protected readonly store = inject(WatchlistStore);
+  protected readonly catalog = inject(CatalogStore);
   readonly addCompany = output<void>();
 
   protected readonly health = this.store.health;

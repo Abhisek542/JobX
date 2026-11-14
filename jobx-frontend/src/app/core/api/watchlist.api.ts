@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from './api-base';
 import {
+  CatalogResponse,
   CompanySearchResponse,
   CompanyStatus,
   ManualFetchResponse,
@@ -33,6 +34,14 @@ export class WatchlistApi {
     return this.http.get<CompanySearchResponse[]>(`${this.base}/companies/search`, {
       params: { q: query },
     });
+  }
+
+  /**
+   * The featured companies the beta picker offers, and whether the backend is
+   * in curated mode. Database only on the backend; no ATS call.
+   */
+  catalog(): Observable<CatalogResponse> {
+    return this.http.get<CatalogResponse>(`${this.base}/companies/catalog`);
   }
 
   /**

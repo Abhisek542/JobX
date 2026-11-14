@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { AuthStore } from '../../core/services/auth.store';
+import { CatalogStore } from '../../core/services/catalog.store';
 import { ThemeService } from '../../core/services/theme.service';
 import { UiStore } from '../../core/services/ui.store';
 import { FeedStore } from '../../features/dashboard/feed.store';
@@ -60,7 +61,7 @@ import { Icon } from '../ui/icon';
 
       <button class="btn btn-primary" type="button" (click)="ui.openAddCompany()">
         <app-icon name="plus" size="sm" />
-        <span class="add-label">Add company</span>
+        <span class="add-label">{{ catalog.addLabel() }}</span>
       </button>
 
       <div class="top-me">
@@ -85,6 +86,7 @@ import { Icon } from '../ui/icon';
 export class ActionBar {
   protected readonly theme = inject(ThemeService);
   protected readonly ui = inject(UiStore);
+  protected readonly catalog = inject(CatalogStore);
   protected readonly auth = inject(AuthStore);
   protected readonly feed = inject(FeedStore);
 

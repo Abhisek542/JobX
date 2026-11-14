@@ -20,6 +20,9 @@ public interface CompanyRepository extends JpaRepository<Company, UUID> {
 
     Optional<Company> findByAtsPlatformAndBoardToken(AtsPlatform atsPlatform, String boardToken);
 
+    /** The curated list beta users choose from (V12), by name. */
+    List<Company> findByFeaturedTrueOrderByDisplayNameAsc();
+
     /**
      * Boards whose display name contains the typed text, for the add-company
      * typeahead. Case-insensitive because users type "razorpay", not the

@@ -181,10 +181,10 @@ const DAY_SHADES = 6;
 
             <div class="lp-tile add lp-reveal">
               <div class="lp-stack">
-                <h3>Add by name or link</h3>
+                <h3>Pick your companies</h3>
                 <p>
-                  Type a company's name, or paste its careers page. JobX works out the board and
-                  shows real open roles before you watch it.
+                  Pick from companies JobX already watches, each one checked by hand. More added
+                  every week, and you can request the one you want.
                 </p>
               </div>
               <div class="lp-stack">
@@ -346,11 +346,12 @@ export class LandingPage {
   protected readonly ttlWord =
     ['Zero', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven'][TTL_DAYS] ?? TTL_DAYS;
 
-  protected readonly boardList = `${READABLE_BOARDS.join(', ')}, and companies' own careers pages`;
-  protected readonly tickerItems = Array.from({ length: 3 }, () => [
-    ...READABLE_BOARDS.map((b) => b.toUpperCase()),
-    'CAREERS PAGES',
-  ]).flat();
+  // Beta (beta-company-list.md): users pick from a hand-checked list, so the
+  // crawled-careers-page claim is left out until open adding comes back.
+  protected readonly boardList = READABLE_BOARDS.join(', ');
+  protected readonly tickerItems = Array.from({ length: 3 }, () =>
+    READABLE_BOARDS.map((b) => b.toUpperCase()),
+  ).flat();
 
   protected readonly navLinks = [
     { id: 'life', label: 'How it works' },
@@ -407,8 +408,8 @@ export class LandingPage {
       a: `${READABLE_BOARDS.slice(0, -1).join(', ')} and ${READABLE_BOARDS.at(-1)} — straight from their public job pages.`,
     },
     {
-      q: "What if a company doesn't use one?",
-      a: 'Paste its careers page. JobX reads the page itself, honours robots.txt, and marks those roles “Crawled” so you know details may be incomplete.',
+      q: "What if my company isn't on the list?",
+      a: 'Request it from the company picker. During the beta every company is checked by hand before it joins the list, and new ones are added every week.',
     },
     {
       q: 'How fresh is fresh?',
@@ -416,7 +417,7 @@ export class LandingPage {
     },
     {
       q: 'What if a company changes boards?',
-      a: 'When a board starts failing, JobX looks for where it went and shows you — it only switches when you say so.',
+      a: 'When a board starts failing, JobX looks for where it went, and we move the company to its new board for you.',
     },
     {
       q: 'Does it apply for me?',

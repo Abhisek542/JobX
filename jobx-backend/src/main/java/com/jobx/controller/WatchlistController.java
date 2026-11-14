@@ -73,6 +73,17 @@ public class WatchlistController {
     private final UnsupportedBoardRequestRepository unsupportedBoardRequestRepository;
     private final long manualCooldownMs;
 
+    /**
+     * Beta mode (beta-company-list.md): only featured companies may be
+     * watched, and the paths that reach the network on a user's behalf
+     * (resolve, catalog preview, move) are closed. Field-injected so the
+     * constructor-built tests keep running in open mode unchanged.
+     */
+    @Value("${jobx.catalog.curated:false}")
+    private boolean curated;
+
+    static final String CURATED_ONLY = "During the beta you can watch companies from the list";
+
     public WatchlistController(WatchedCompanyRepository watchedCompanyRepository,
                                CompanyRepository companyRepository,
                                MatchRepository matchRepository,
@@ -119,6 +130,7 @@ public class WatchlistController {
     @PostMapping("/resolve")
     public ResolveResponse resolve(@AuthenticationPrincipal User user,
                                    @Valid @RequestBody ResolveRequest request) {
+        requireOpenMode();
         ResolveResponse response = companyResolver.resolve(user, request.mode(), request.query());
         log.info("Resolve [{}] '{}' -> {} candidate(s){}", request.mode(), request.query(),
                 response.candidates().size(),
@@ -138,6 +150,7 @@ public class WatchlistController {
     @GetMapping("/resolve/catalog/{companyId}")
     public ResolvedBoardResponse resolveCatalog(@AuthenticationPrincipal User user,
                                                 @PathVariable UUID companyId) {
+        requireOpenMode();
         ResolvedBoardResponse board = companyResolver.previewCatalog(user, companyId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
                         "no live roles found for this board"));
@@ -184,6 +197,16 @@ public class WatchlistController {
         if (fetcherRegistry.getFetcher(request.atsPlatform()).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Jobx can't watch " + request.atsPlatform() + " boards yet");
+        }
+        if (curated) {
+            // Only rows V12 (and later batches) flagged. They already exist, so
+            // getOrCreateCompany below joins them and validateBoard never runs:
+            // no ATS call, no crawler, nothing created on a user's input.
+            boolean featured = findCompany(request.atsPlatform(), request.boardToken())
+                    .map(Company::isFeatured).orElse(false);
+            if (!featured) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, CURATED_ONLY);
+            }
         }
         Company company = getOrCreateCompany(request.atsPlatform(),
                 boardToken(request.atsPlatform(), request.boardToken()), request.companyName());
@@ -298,6 +321,7 @@ public class WatchlistController {
     @PostMapping("/{id}/move")
     public WatchedCompanyResponse move(@PathVariable UUID id, @AuthenticationPrincipal User user,
                                        @Valid @RequestBody MoveWatchRequest request) {
+        requireOpenMode();
         WatchedCompany watch = requireOwnedWatch(id, user);
         Company old = watch.getCompany();
 
@@ -451,6 +475,16 @@ public class WatchlistController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "we couldn't find a " + company.getAtsPlatform() + " board called '"
                             + company.getBoardToken() + "' — check the company ID in your careers URL");
+        }
+    }
+
+    /**
+     * 403 in curated mode. A move proposal on a featured board still tells us
+     * the board needs updating; the fix is a migration, not a user's click.
+     */
+    private void requireOpenMode() {
+        if (curated) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, CURATED_ONLY);
         }
     }
 
