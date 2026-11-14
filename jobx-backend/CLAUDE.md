@@ -808,6 +808,23 @@ Detect ATS from careers URL, hit that platform's public job API directly:
   but the app's own client is not challenged (20/20 × 200). A challenge is a FAILED
   fetch, never retried; every detail call waits 1 s (robots.txt Crawl-delay). Built
   2026-10-04.
+- Avature: `{host}/{locale}/{portal}/SearchJobs/?jobOffset=N` (HTML, always 10 a page,
+  newest first) + `/{locale}/{portal}/JobDetail/{id}` (JSON-LD `JobPosting`, date-only
+  `datePosted`). Built 2026-11-14 (add-missing-companies PR 4) for Deloitte USI. The
+  token is `host/portal` (`BoardTokens.AvatureToken`), and the host is the
+  **customer's own domain**. So, unlike every other fetcher:
+  - **every request goes through `SafeUrlFetcher`** (address guard on every hop);
+  - a redirect off the token's host is refused;
+  - a page without the `avature.portal.urlPath` meta tag naming the token's portal is refused;
+  - robots.txt is honoured (`RobotsTxt`), at add time and on every poll.
+
+  A custom-domain portal is recognised from its page (that meta tag plus the
+  page's own links), never from the URL alone. Never probed. An unknown portal is
+  a 404. Paging stops after two pages with nothing new and in date.
+- Zwayam (Persistent): **not supported, 2026-11-14.** `careers.persistent.com` and
+  `public.zwayam.com` never answer an honest client (they hang or reset; only a
+  browser UA gets through). That is a bot wall, so no `ZWAYAM` platform was added.
+  Details in `docs/ats-api-reference.md`.
 - Amazon (`AMAZON`, not an ATS): `GET www.amazon.jobs/en/search.json?country={ISO3}&sort=recent&result_limit=100&offset=N`.
   One call carries everything (description, qualifications, `posted_date`). The
   token is the country (`IND`), validated by `BoardTokens.requireIso3Country`. Pages
@@ -844,6 +861,8 @@ Detect ATS from careers URL, hit that platform's public job API directly:
     UNSUPPORTED included. The modal's dead end names the platform.
 - Tiers:
   - **API tier (JSON):** Workday, Rippling, BambooHR.
+  - **HTML tier (jsoup):** Jobvite, JazzHR, Gusto, Avature.
+  - **Not supported:** iCIMS (dropped), Zwayam (bot wall), Recruitee (`{sub}.recruitee.com/api/offers/`
   - **Single-company sources (JSON, not ATSes):** Amazon, Capgemini. Kept out of the
     marketing platform lists (auth hero, landing `READABLE_BOARDS`).
   - **HTML tier (jsoup):** Jobvite, JazzHR, Gusto.
@@ -904,6 +923,10 @@ Detect ATS from careers URL, hit that platform's public job API directly:
 wall or a robots.txt refusal. Its rules are in the PR E entry under
 "Add-company improvements" below.
 
+**Twelve platforms are implemented**: Greenhouse, Lever, Ashby and Workable
+(2026-08-02), SmartRecruiters (2026-08-29), Workday, Rippling, BambooHR, Jobvite,
+JazzHR and Gusto (2026-10-04), and Avature (2026-11-14, live-tested against
+Deloitte USI with the fetcher on the real site, not yet end to end in the app). Workday, Rippling, BambooHR and Jobvite were
 **Eleven ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable
 (2026-08-02), SmartRecruiters (2026-08-29), and Workday, Rippling, BambooHR, Jobvite,
 JazzHR and Gusto (2026-10-04). Two single-company sources were added on 2026-11-14:

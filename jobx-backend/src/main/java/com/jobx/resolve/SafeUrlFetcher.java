@@ -161,8 +161,20 @@ public class SafeUrlFetcher {
         return follow(url).map(served -> new StatusPage(served.status(), served.body()));
     }
 
+    /**
+     * As {@link #fetchStatus}, plus the URL the answer finally came from. For a
+     * fetcher that polls a board on a customer-owned host (Avature): it needs
+     * the status to tell a dead board from a failed fetch, and the final URL
+     * to refuse a redirect that took it to another host.
+     *
+     * @throws UnsafeUrlException under exactly the same conditions as {@link #fetch}
+     */
+    public Optional<ServedPage> fetchServed(String url) {
+        return follow(url);
+    }
+
     /** The final answer after following redirects by hand, re-checking every hop. */
-    private Optional<Served> follow(String url) {
+    private Optional<ServedPage> follow(String url) {
         URI current = parse(url);
         for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
             try {
@@ -191,7 +203,7 @@ public class SafeUrlFetcher {
                 return Optional.empty();
             }
             if (!response.redirect()) {
-                return Optional.of(new Served(current, response.status(), response.body()));
+                return Optional.of(new ServedPage(current, response.status(), response.body()));
             }
 
             Optional<URI> next = nextHop(current, response.location());
@@ -302,8 +314,11 @@ public class SafeUrlFetcher {
     public record StatusPage(int status, String body) {
     }
 
-    /** Where the redirect chain ended, and what was answered there. */
-    private record Served(URI finalUri, int status, String body) {
+    /**
+     * Where the redirect chain ended, and what was answered there. The body is
+     * set only for a 2xx answer.
+     */
+    public record ServedPage(URI finalUri, int status, String body) {
     }
 
     /** One exchange: a redirect (with its target) or a final answer. */

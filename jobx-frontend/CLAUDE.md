@@ -389,6 +389,10 @@ Detect ATS from careers URL, hit that platform's public job API directly:
     - no hint.
   - The backend returns 400 if `POST /watchlist` names a platform with no fetcher.
 
+**Twelve platforms are implemented**: Greenhouse, Lever, Ashby and Workable (2026-08-02),
+SmartRecruiters (2026-08-29), Workday, Rippling, BambooHR, Jobvite, JazzHR and Gusto
+(2026-10-04), and Avature (2026-11-14; token `host/portal` on the customer's own domain,
+e.g. `usijobs.deloitte.com/careersusi`). Verified
 **Eleven ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable (2026-08-02),
 SmartRecruiters (2026-08-29), and Workday, Rippling, BambooHR, Jobvite, JazzHR and Gusto
 (2026-10-04). Two single-company sources were added on 2026-11-14: Amazon and

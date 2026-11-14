@@ -276,6 +276,65 @@ class AtsUrlParserTest {
     }
 
     @Nested
+    @DisplayName("Avature portals (add-missing-companies PR 4)")
+    class Avature {
+
+        @Test
+        void avatureNetUrlsWithAndWithoutALocale() {
+            assertEquals(new BoardRef(AtsPlatform.AVATURE, "deloitteus.avature.net/careers"),
+                    parsed("https://deloitteus.avature.net/en_US/careers/SearchJobs/"));
+            assertEquals(new BoardRef(AtsPlatform.AVATURE, "acme.avature.net/careersusi"),
+                    parsed("acme.avature.net/careersUSI/JobDetail/x/123"));
+        }
+
+        @Test
+        void avaturePlumbingIsNotAPortal() {
+            assertTrue(AtsUrlParser.parse("https://acme.avature.net/portal/27/js/tptCore.js").isEmpty());
+            assertTrue(AtsUrlParser.parse("https://www.avature.net/careers").isEmpty());
+        }
+
+        @Test
+        void aCustomDomainUrlAloneIsNotRecognised() {
+            // Nothing in the URL says Avature; only the page can.
+            assertTrue(AtsUrlParser.parse("https://usijobs.deloitte.com/en_US/careersUSI/SearchJobs/").isEmpty());
+        }
+
+        @Test
+        void aCustomDomainPortalIsReadOffItsOwnPage() {
+            String html = FixtureSupport.fixture("avature-deloitteusi-list-p0.html");
+            assertEquals(List.of(new BoardRef(AtsPlatform.AVATURE, "usijobs.deloitte.com/careersusi")),
+                    AtsUrlParser.findAll(html));
+            assertEquals(Optional.of(AtsPlatform.AVATURE), AtsUrlParser.platformHint(html));
+        }
+
+        @Test
+        void theFingerprintNeedsBothTheMetaTagAndALinkToThatPortal() {
+            String noMeta = "<a href=\"https://jobs.acme.com/en_US/careers/JobDetail/1\">x</a>";
+            assertTrue(AtsUrlParser.findAll(noMeta).isEmpty());
+
+            String noLink = "<meta name=\"avature.portal.urlPath\" content=\"careers\"/>"
+                    + "<a href=\"https://jobs.acme.com/en_US/other/JobDetail/1\">x</a>";
+            assertTrue(AtsUrlParser.findAll(noLink).isEmpty());
+
+            String both = "<meta name=\"avature.portal.urlPath\" content=\"careers\"/>"
+                    + "<a href=\"https://jobs.acme.com/en_US/careers/JobDetail/1\">x</a>"
+                    + "<a href=\"https://jobs.acme.com/careers/SearchJobs\">y</a>"
+                    + "<a href=\"https://cdn.example.com/careers/x\">z</a>";
+            assertEquals(List.of(new BoardRef(AtsPlatform.AVATURE, "jobs.acme.com/careers")),
+                    AtsUrlParser.findAll(both));
+        }
+
+        @Test
+        void aPortalNameMustEndAtASegmentBoundary() {
+            String html = "<meta name=\"avature.portal.urlPath\" content=\"careers\"/>"
+                    + "<a href=\"https://jobs.acme.com/en_US/careersusi/JobDetail/1\">x</a>";
+            assertTrue(AtsUrlParser.findAll(html).isEmpty());
+        }
+
+        @Test
+        void aBadTokenHasNoBoardUrl() {
+            assertNull(AtsUrlParser.boardUrl(AtsPlatform.AVATURE, "127.0.0.1/careers"));
+            assertNull(AtsUrlParser.boardUrl(AtsPlatform.AVATURE, "evil.com#/careers"));
     @DisplayName("single-company sources (Amazon, Capgemini)")
     class CompanySources {
 
@@ -355,6 +414,8 @@ class AtsUrlParserTest {
                     AtsUrlParser.boardUrl(AtsPlatform.ICIMS, "careers-acme"));
             assertEquals("https://jobs.gusto.com/boards/acme",
                     AtsUrlParser.boardUrl(AtsPlatform.GUSTO, "acme"));
+            assertEquals("https://usijobs.deloitte.com/careersusi/SearchJobs/",
+                    AtsUrlParser.boardUrl(AtsPlatform.AVATURE, "usijobs.deloitte.com/careersusi"));
             assertEquals("https://www.amazon.jobs/en/search?country=IND",
                     AtsUrlParser.boardUrl(AtsPlatform.AMAZON, "IND"));
             assertEquals("https://www.capgemini.com/in-en/careers/join-capgemini/job-search/",
@@ -372,6 +433,9 @@ class AtsUrlParserTest {
                 }
                 String token = switch (platform) {
                     case WORKDAY -> "acme/wd5/External";
+                    // Only the avature.net form can round-trip: a portal on the
+                    // customer's own domain is recognised from its page, not its URL.
+                    case AVATURE -> "acme.avature.net/careers";
                     case AMAZON -> "IND";
                     case CAPGEMINI -> "in-en";
                     default -> "acme";

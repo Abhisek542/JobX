@@ -368,6 +368,7 @@ export class AuthHero {
     'BambooHR',
     'Jobvite',
     'Workday',
+    'Avature',
   ];
 
   protected scrollTo(id: string): void {

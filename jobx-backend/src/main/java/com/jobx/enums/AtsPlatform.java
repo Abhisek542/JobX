@@ -21,6 +21,11 @@ public enum AtsPlatform {
     ICIMS,
     GUSTO,
     /**
+     * Avature career portals, which usually sit on the CUSTOMER's own domain
+     * (usijobs.deloitte.com). The token is {@code host/portal}; every request
+     * goes through SafeUrlFetcher's address guard (add-missing-companies PR 4).
+     */
+    AVATURE,
      * Amazon's own job search (amazon.jobs), not an ATS: one company, one JSON
      * API. The board token is an ISO-3 country code ({@code IND}).
      */
