@@ -755,7 +755,7 @@ Resolution table). Rules this adds:
   bodies at `jobx.http.max-request-body-bytes`. A new DTO gets `@Size` limits.
 - `SafeUrlFetcher`'s Netty client resolves through `GuardedAddressResolverGroup`.
   Don't swap its `HttpClient` for one without `.resolver(...)`.
-- **Token revocation:** `users.tokens_valid_after` (V14). `POST /auth/logout`
+- **Token revocation:** `users.tokens_valid_after` (V15). `POST /auth/logout`
   sets it; `JwtAuthenticationFilter.isRevoked` refuses tokens with `iat` before it.
   It logs out every device. Login runs bcrypt for unknown emails too.
 - `GlobalExceptionHandler` now copies `ResponseStatusException` headers (Retry-After).
@@ -764,7 +764,7 @@ Resolution table). Rules this adds:
   sending. Don't re-propose it; the `/auth/*` per-IP rate limit is the mitigation.
 - Still open: tokens stay 7-day bearer tokens in localStorage (no refresh-token
   rotation / HttpOnly cookies).
-- Live-verified on a scratch DB: V14 applies, no-profile jar refuses to start,
+- Live-verified on a scratch DB: V15 (then numbered V14) applies, no-profile jar refuses to start,
   `/dev/fetch` 401 anonymous, 413/400 bounds, logout → old token 401 while a
   same-second fresh login works. Tests 758 → 775.
 

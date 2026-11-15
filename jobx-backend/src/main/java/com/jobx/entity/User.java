@@ -32,7 +32,7 @@ public class User {
     private Instant createdAt = Instant.now();
 
     /**
-     * Tokens issued before this instant are refused (V14, security audit #8).
+     * Tokens issued before this instant are refused (V15, security audit #8).
      * Set by POST /auth/logout, so signing out anywhere revokes every token
      * the user holds. Null means nothing revoked.
      */
