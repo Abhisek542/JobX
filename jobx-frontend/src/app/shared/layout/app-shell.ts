@@ -88,6 +88,6 @@ export class AppShell {
 
   protected signOut(): void {
     this.auth.clear();
-    void this.router.navigate(['/login']);
+    void this.router.navigate(['/']);
   }
 }
