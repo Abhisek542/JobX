@@ -369,6 +369,7 @@ export class AuthHero {
     'Jobvite',
     'Workday',
     'Avature',
+    'SuccessFactors',
   ];
 
   protected scrollTo(id: string): void {

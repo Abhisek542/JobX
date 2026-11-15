@@ -1,6 +1,8 @@
 package com.jobx.fetcher;
 
 import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -68,6 +70,56 @@ public final class BoardTokens {
             throw new AtsFetchException("Board token '" + token + "' is not a Capgemini site code like in-en");
         }
         return token.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * A SuccessFactors career site's board token: its whole hostname, e.g.
+     * {@code careers-inc.nttdata.com}. Like Avature's host, it is the
+     * customer's own domain, so this only guarantees a plain hostname (no
+     * port, userinfo, path or IP literal); the fetcher must still send every
+     * request through {@code SafeUrlFetcher}.
+     *
+     * @return the hostname lower-cased
+     * @throws AtsFetchException unless the token is a dotted hostname
+     */
+    public static String requireHostname(String token) {
+        if (token == null || token.length() > 253 || !HOSTNAME.matcher(token).matches()) {
+            throw new AtsFetchException("Board token '" + token + "' is not a hostname like careers.example.com");
+        }
+        return token.toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * One country Cognizant's careers site can be narrowed to: the site path
+     * that serves it and the {@code cname} filter value. Without that filter
+     * the India site lists global jobs (verified 2026-11-15).
+     */
+    public record CognizantCountry(String code, String site, String name) {
+    }
+
+    /** Countries checked by hand. Adding one is one row, after checking its site and filter live. */
+    private static final Map<String, CognizantCountry> COGNIZANT_COUNTRIES = Map.of(
+            "IN", new CognizantCountry("IN", "india-en", "India"));
+
+    /**
+     * Cognizant's board token: an ISO-2 country code with a known site, e.g. {@code IN}.
+     *
+     * @throws AtsFetchException for anything else, so no free text reaches the URL
+     */
+    public static CognizantCountry requireCognizantCountry(String token) {
+        CognizantCountry country = token == null ? null
+                : COGNIZANT_COUNTRIES.get(token.trim().toUpperCase(Locale.ROOT));
+        if (country == null) {
+            throw new AtsFetchException("Board token '" + token + "' is not a Cognizant country Jobx knows (e.g. IN)");
+        }
+        return country;
+    }
+
+    /** The country whose Cognizant site is {@code site} ("india-en"), if Jobx knows it. */
+    public static Optional<CognizantCountry> cognizantCountryForSite(String site) {
+        return COGNIZANT_COUNTRIES.values().stream()
+                .filter(country -> country.site().equalsIgnoreCase(site))
+                .findFirst();
     }
 
     /**

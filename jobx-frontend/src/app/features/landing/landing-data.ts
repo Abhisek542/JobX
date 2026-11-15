@@ -23,6 +23,7 @@ export const READABLE_BOARDS = [
   'Jobvite',
   'JazzHR',
   'Avature',
+  'SuccessFactors',
 ] as const;
 
 export const CHECK_INTERVAL_MIN = 30;

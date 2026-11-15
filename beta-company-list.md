@@ -155,6 +155,9 @@ How each candidate is tested:
 | Deloitte USI | AVATURE | usijobs.deloitte.com/careersusi | Yes | Yes (2026-11-14, PR 4). The resolver sniffs the page's Avature meta tags to this board | All 617 (India offices of Deloitte US) | 26 in 6 days | Yes (2026-11-14): first fetch 26 jobs; re-fetch 0 new | **Pass, in V12** |
 | EPAM | Own site | careers.epam.com | Yes | n/a | 703 total (API) | n/a | No. The crawler is stopped as `BOT_PROTECTED` | **Fail:** the site blocks crawlers |
 | Amazon (India) | AMAZON | IND | Yes | Yes | 2,084 | 78 of the newest 100 posted in the last 6 days | Yes (2026-11-14, after PR 1): first fetch 181 jobs, 173 India; re-fetch 0 new | **Pass, in V12.** Caveat: a large board, so the feed relies on role filters |
+| NTT DATA | SUCCESSFACTORS | careers-inc.nttdata.com | Yes | Yes ("NTT DATA Services", global board) | 815 of 1,361 | ~360 in 6 days (all countries), 221 of them India | Yes (2026-11-15, live fetcher check): first fetch 360 jobs in ~14 min; re-fetch 0 new in 4 s | **Pass, in V14.** Caveat: global board, so India-only users rely on their location filter |
+| Cognizant | COGNIZANT | IN | Yes | Yes | 558 (India filter) | 61 in 6 days | Yes (2026-11-15, live fetcher check): first fetch 61 jobs in ~7 min (558 detail calls, the list has no dates); re-fetch 0 new in 8 s | **Pass, in V14** |
+| Deloitte USI (AI&E link) | AVATURE | usijobs.deloitte.com/careersusi | Yes | Same board as the Deloitte USI row | n/a | n/a | n/a | **Already in V12**: the link is a filtered view of that board |
 | Google | Own site | google.com/about/careers | Yes | n/a | n/a | n/a | No. The resolver finds nothing, even with `?location=India` | **Fail:** the site is JavaScript-only and the crawler finds no jobs |
 
 Tested 2026-11-13 with the real local resolver (`POST /watchlist/resolve`, URL mode, read-only) and the public APIs.

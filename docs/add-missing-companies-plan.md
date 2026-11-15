@@ -184,3 +184,71 @@ Then write `V1x__featured_companies_batch_1.sql` with the beta plan's upsert (`O
    - A second fetch inserts nothing new.
 4. A bogus token returns 400 on add. A broken board shows FAILED health.
 5. PR 4 only: a token pointing at a private or localhost host is refused by `SafeUrlFetcher`.
+
+---
+
+# Batch 2: NTT DATA, Cognizant (and Deloitte USI AI&E)
+
+> Status (2026-11-15): **PRs 6, 7 and 8 built** on `task/adding_new_comp_impl`.
+> Live fetcher check through Jobx's own `SafeUrlFetcher` (not yet run in the app):
+>
+> | Source | Preview | First fetch | Re-fetch |
+> |---|---|---|---|
+> | NTT DATA | "NTT DATA Services", 1,361 roles | 360 jobs in the 6-day window (221 India), 846 s, 1 detail skipped for retry (connection reset) | 0 new, 4 s (2 list pages) |
+> | Cognizant | 558 roles | 61 jobs, 423 s (558 detail calls) | 0 new, 8 s (12 list pages) |
+>
+> Change from the plan: SuccessFactors also stops paging after **two pages with nothing
+> new** (Avature's rule). Without it, every cycle walked ~15 pages down to the TTL row.
+
+## Context
+The user sent three more links:
+
+| Link | Finding |
+|---|---|
+| `careers-inc.nttdata.com/default/go/View-All-Jobs/3020100/` | **SAP SuccessFactors Recruiting Marketing** (RMK, formerly jobs2web), on NTT DATA's own domain. Jobx has no `SUCCESSFACTORS` platform, and the CUSTOM crawler would read only one page of 25. |
+| `usijobs.deloitte.com/en_US/careersUSI/SearchJobs/AI%26E?3_388_3=…` | **Already featured.** It's the Deloitte USI Avature portal (`usijobs.deloitte.com/careersusi`, in V12) with an AI&E filter applied. Nothing to add: the user's role filters do the narrowing. |
+| `careers.cognizant.com/india-en/` | Cognizant's **own careers site** (single-company source, like Amazon and Capgemini). Server-rendered HTML, behind Cloudflare. |
+
+## Recon results (2026-11-15, Jobx's honest user agent)
+
+| Source | List | Paging / order | Id / date | Notes |
+|---|---|---|---|---|
+| NTT DATA (SuccessFactors RMK) | `GET https://{host}/search/?q=&sortColumn=referencedate&sortDirection=desc&startrow=N` → `tr.data-row` rows: `a.jobTitle-link` → `/job/{slug}/{id}/`, `span.jobLocation`, `span.jobDate` ("Nov 15, 2026"). "Results 1 – 25 of **1,356**" | 25 a page, fixed. **Newest first** (checked at rows 0, 100, 300, 600) | id = last path segment (`1402389400`). The list's date is enough for the TTL check, before any detail call | Detail `/job/x/{id}/` (slug ignored, so the URL is rebuilt from the id) carries schema.org **microdata**: `itemprop=description`, `datePosted` ("Sun Nov 15 08:00:00 UTC 2026"). Unknown id → 302 to `/errorpage/`. Empty search → "There are currently no open positions". Every page has `j2w.init({…})` and a `<link rel="canonical">` on its own host. robots.txt only disallows `/services/`, `/talentcommunity/` and similar; `/search/` and `/job/` are allowed. About 100 new postings in 3 days, all countries (815 of 1,356 are in India). |
+| Cognizant | `GET https://careers.cognizant.com/india-en/jobs/?cname=India&ccode=IN&pagesize=50&page=N` → `div.card-job[data-id]`, `a.js-view-job` → `/india-en/jobs/{id}/{slug}/`, the first `li` in `ul.job-meta` is the location, the second the category. `#js-job-search-results[data-results]` = **558** | 50 a page at most; `page` is 1-based. **No date order**, and `orderby` changes nothing, so every page is read (12 pages) | id = `data-id` (`00070228321`, 11–12 digits). **The list has no date** | Detail page: JSON-LD `JobPosting` with `identifier` and date-only `datePosted`. Without `cname`, the India site lists global jobs (1,945). An unknown filter → "Sorry, there are no results that match your selected criteria". **Cloudflare answers HTTP/2 clients with a challenge** (`cf-mitigated: challenge`), but plain HTTP/1.1 with the honest UA and an `Accept` header gets a 200. That's what `SafeUrlFetcher` sends, so there's no bypass. If Cloudflare starts challenging that too, the fetch FAILS like Gusto's and is never retried another way. robots.txt allows `/india-en/jobs/`. |
+
+## PR 6: `SUCCESSFACTORS` (NTT DATA)
+Modelled on `AvatureFetcher` (an HTML tier on a customer-owned host).
+- **Token:** the board's hostname (`careers-inc.nttdata.com`), validated by `BoardTokens.requireHostname`. Every request goes through `SafeUrlFetcher`, a redirect off the host is refused, and robots.txt is honoured at add time and on every poll.
+- **Fingerprint:** a list page without `j2w.init(` is refused, so a token can't point Jobx at an arbitrary public site.
+- **Parser:** recognised from the page, never the URL: `j2w.init(` plus the page's `<link rel="canonical" href="https://{host}/…">`. `HOST_HINTS`: `jobs2web|j2w\.init\(`. Not probeable.
+- **Fetch:**
+  - read list pages newest first;
+  - skip known ids;
+  - a row whose list date is past the TTL stops paging (the order is by date);
+  - detail call only for new, in-date rows (description via `[itemprop=description]`; date from the list);
+  - page cap `jobx.fetch.successfactors.max-pages` (default 60);
+  - 500 ms between requests.
+- **Display name:** the list page's `<title>` minus " Jobs" ("NTT DATA Services").
+
+## PR 7: `COGNIZANT` (Cognizant India)
+A single-company source like Capgemini, read as HTML like Avature.
+- **Token:** the ISO-2 country, `IN`. `BoardTokens.requireCognizantCountry` accepts only the countries in its table (`IN` → site `india-en`, `cname=India`). Adding a country is one row. The host is fixed.
+- **Parser rule:** `careers.cognizant.com/india-en` → `IN`.
+- **Fetch:**
+  - every list page, because the order isn't by date;
+  - known ids and `PastTtlMemo` ids cost nothing;
+  - a new id costs one detail call (JSON-LD), and the posting is dropped if `datePosted` is past the TTL;
+  - the detail URL is rebuilt from the fixed host, site, id and a strictly matched slug;
+  - requests go through `SafeUrlFetcher` (it sends the honest UA and `Accept` over HTTP/1.1) and honour robots.txt;
+  - 300 ms between requests.
+- **First fetch:** about 558 detail calls (~3–4 min). After that, a cycle is 12 list pages plus the new postings.
+
+## PR 8: Featured batch 2
+`V14__featured_companies_batch_2.sql`, the same upsert as V12:
+
+| Display name | Platform | Token |
+|---|---|---|
+| NTT DATA | SUCCESSFACTORS | careers-inc.nttdata.com |
+| Cognizant | COGNIZANT | IN |
+
+Plus the frontend (`AtsPlatform` union, `PLATFORM_LABEL`, `TOKEN_HINTS`, `SUPPORTED_PLATFORMS`; SuccessFactors also goes into the marketing platform lists, Cognizant doesn't), and the docs (`ats-api-reference.md`, the beta list's candidate table, both `CLAUDE.md` files).

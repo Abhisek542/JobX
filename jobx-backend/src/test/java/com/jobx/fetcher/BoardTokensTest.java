@@ -9,6 +9,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
@@ -211,6 +213,46 @@ class BoardTokensTest {
         void rejectsAnOverlongHost() {
             String host = ("a".repeat(60) + ".").repeat(5) + "com";
             assertThrows(AtsFetchException.class, () -> AvatureToken.parse(host + "/careers"));
+        }
+    }
+
+    @Nested
+    @DisplayName("SuccessFactors hostnames")
+    class SuccessFactorsHosts {
+
+        @Test
+        void acceptsAndLowerCasesAHostname() {
+            assertEquals("careers-inc.nttdata.com", BoardTokens.requireHostname("Careers-Inc.NTTData.com"));
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"localhost", "127.0.0.1", "[::1]", "evil.com#x", "evil.com:8080",
+                "user@evil.com", "evil.com/path", "evil.com%2f", "-evil.com", "evil..com", "evil.com."})
+        void rejectsAHostileHost(String token) {
+            assertThrows(AtsFetchException.class, () -> BoardTokens.requireHostname(token));
+        }
+    }
+
+    @Nested
+    @DisplayName("Cognizant countries")
+    class CognizantCountries {
+
+        @Test
+        void knowsIndia() {
+            BoardTokens.CognizantCountry india = BoardTokens.requireCognizantCountry("in");
+            assertEquals("IN", india.code());
+            assertEquals("india-en", india.site());
+            assertEquals("India", india.name());
+            assertEquals(Optional.of(india), BoardTokens.cognizantCountryForSite("india-en"));
+            assertTrue(BoardTokens.cognizantCountryForSite("us-en").isEmpty());
+        }
+
+        @ParameterizedTest
+        @NullAndEmptySource
+        @ValueSource(strings = {"US", "IND", "india-en", "IN&x=1", "I N"})
+        void rejectsAnythingElse(String token) {
+            assertThrows(AtsFetchException.class, () -> BoardTokens.requireCognizantCountry(token));
         }
     }
 }

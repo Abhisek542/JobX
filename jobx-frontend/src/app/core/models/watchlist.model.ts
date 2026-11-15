@@ -21,6 +21,11 @@ export type AtsPlatform =
   // the search is narrowed to (Amazon: IND, Capgemini: in-en).
   | 'AMAZON'
   | 'CAPGEMINI'
+  // SAP SuccessFactors career sites on the customer's own domain. The token is
+  // the hostname, e.g. careers-inc.nttdata.com.
+  | 'SUCCESSFACTORS'
+  // Cognizant's own careers site, not an ATS: the token is the country (IN).
+  | 'COGNIZANT'
   // A company's own careers page, read by the crawler (PR E). The board token
   // is the canonical careers URL. Never offered in the manual form.
   | 'CUSTOM'
@@ -112,6 +117,8 @@ export const SUPPORTED_PLATFORMS: readonly AtsPlatform[] = [
   'AVATURE',
   'AMAZON',
   'CAPGEMINI',
+  'SUCCESSFACTORS',
+  'COGNIZANT',
 ];
 
 export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
@@ -130,6 +137,8 @@ export const PLATFORM_LABEL: Record<AtsPlatform, string> = {
   AVATURE: 'Avature',
   AMAZON: 'Amazon Jobs',
   CAPGEMINI: 'Capgemini Careers',
+  SUCCESSFACTORS: 'SuccessFactors',
+  COGNIZANT: 'Cognizant Careers',
   CUSTOM: 'Careers page',
   UNSUPPORTED: 'Unsupported board',
 };
@@ -205,6 +214,22 @@ export const TOKEN_HINTS: Record<
     url: 'capgemini.com/',
     token: 'in-en',
     suffix: '/careers',
+  },
+  // A SuccessFactors career site lives on the company's own domain: the token
+  // is just that hostname.
+  SUCCESSFACTORS: {
+    placeholder: 'careers-inc.nttdata.com',
+    url: 'https://',
+    token: 'careers-inc.nttdata.com',
+    suffix: '/search/',
+    note: 'Just the hostname, e.g. careers-inc.nttdata.com.',
+  },
+  // Not an ATS: the token is the two-letter country Cognizant's site is narrowed to.
+  COGNIZANT: {
+    placeholder: 'IN',
+    url: '',
+    token: 'IN',
+    note: 'A two-letter country code: IN for India.',
   },
 };
 

@@ -569,6 +569,82 @@ board token is the **country site code** from its careers URL:
   (`…/api/job-search?…country_code=in-en`). The careers pages also contain
   `cg-jobstream-api.azurewebsites.net`, which is the `CAPGEMINI` hint. Never probed.
 
+## SuccessFactors (RMK) — VERIFIED (fetcher built 2026-11-15); HTML TIER, CUSTOMER-OWNED HOST
+
+SAP SuccessFactors Recruiting Marketing (RMK, formerly jobs2web) career sites.
+Verified on NTT DATA, `careers-inc.nttdata.com` (add-missing-companies batch 2, PR 6).
+
+- **Token:** the hostname (`BoardTokens.requireHostname`, lower-cased). As with Avature,
+  the host is the customer's own domain, so every request goes through `SafeUrlFetcher`,
+  a redirect off the host is refused, and robots.txt is honoured at add time and on every poll.
+- **List:** `GET https://{host}/search/?q=&sortColumn=referencedate&sortDirection=desc&startrow=N`.
+  It returns server-rendered `tr.data-row` rows:
+  - `a.jobTitle-link` → `/job/{slug}/{id}/`;
+  - `td.colLocation span.jobLocation` ("Hyderabad, TG, IN");
+  - `td.colDate span.jobDate` ("Nov 15, 2026", English);
+  - phone duplicates of each, which are ignored.
+
+  Pages are a fixed 25. `.paginationLabel` reads "Results 1 – 25 of 1362". With
+  `sortColumn=referencedate` the list is **newest first** (checked at rows 0, 100, 300
+  and 600), so paging stops at the first row past the TTL, before that row's detail call.
+- **Detail:** `GET https://{host}/job/x/{id}/`. The slug is ignored, so the URL is
+  rebuilt from the id. The page carries schema.org microdata, not JSON-LD:
+  `[itemprop=description]` (`.jobdescription`) and `datePosted`
+  ("Sun Nov 15 08:00:00 UTC 2026"). The list's date is used. An unknown id is a
+  **302 to `/errorpage/?errortype=Exception`**.
+- **Fingerprint:** every page runs `j2w.init({...})` and has a
+  `<link rel="canonical" href="https://{host}/...">`. The fetcher refuses a list
+  page without `j2w.init(`. The resolver recognises a site from its page (both
+  signals), never from its URL: `/default/go/View-All-Jobs/3020100/` looks like
+  any careers page.
+- **Empty search:** "There are currently no open positions matching …". A page
+  past the end has 0 rows and is never reached, because paging stops on the total.
+- **Display name:** the page `<title>` minus " Jobs" ("NTT DATA  Services Jobs" →
+  "NTT DATA Services").
+- **Quirks:**
+  - `<meta name="robots" content="noindex">` only concerns indexing.
+  - robots.txt disallows `/services/` (the RSS feeds), `/talentcommunity/` and
+    similar, but allows `/search/` and `/job/`.
+  - The NTT pages also link an iCIMS board (`quebec-nttdata.icims.com`). iCIMS has
+    no fetcher, so the resolver skips it.
+- **Volume:** NTT DATA lists 1,362 postings, all countries; 815 of them are in India.
+  About 30–35 new postings a day.
+
+## Cognizant (careers.cognizant.com) — VERIFIED (fetcher built 2026-11-15); HTML TIER, NOT AN ATS
+
+Cognizant's own careers site (add-missing-companies batch 2, PR 7). The host is fixed.
+
+- **Token:** an ISO-2 country with a known site. `BoardTokens.requireCognizantCountry`
+  takes `IN`, which maps to site `india-en` and `cname=India`. Adding a country is one
+  row, after checking it live.
+- **List:** `GET https://careers.cognizant.com/{site}/jobs/?cname={name}&ccode={code}&pagesize=50&page=N`
+  returns `div.card-job[data-id]` cards:
+  - `a.js-view-job` → `/{site}/jobs/{id}/{slug}/`;
+  - `ul.job-meta > li`: the location, then the category (stored as `team`);
+  - `#js-job-search-results[data-results]` is the total (India: 558).
+
+  `page` is 1-based, and `pagesize` is capped at 50. Ids are 11–12 digits
+  (`00070228321`).
+- **No date order and no dates in the list.** `orderby=0..3` gives the same order. So
+  every page is read (12), a new id costs one detail call, and a stale one goes into
+  `PastTtlMemo`. The first fetch therefore makes ~558 detail calls.
+- **Detail:** JSON-LD `JobPosting` with `identifier`, HTML `description`, date-only
+  `datePosted` ("2026-11-14") and `employmentType` ("FULL_TIME"). `/{site}/jobs/{id}/`
+  without the slug is a 302 to the slugged URL. An unknown id is a 404.
+- **Filters:**
+  - without `cname`, the India site lists **global** jobs (1,945);
+  - `location=India&ccode=IN` alone gives 0 results ("Sorry, there are no results
+    that match your selected criteria"), the marker for an empty search;
+  - a page past the end shows no cards and no message. It is accepted as empty only
+    because its page number is past `data-results`.
+- **Cloudflare:**
+  - an **HTTP/2 client gets a challenge** (`403`, `cf-mitigated: challenge`, "Just a moment...");
+  - plain HTTP/1.1 with the honest Jobx UA and an `Accept` header gets a 200.
+    `SafeUrlFetcher` (reactor-netty, HTTP/1.1) sends exactly that;
+  - a challenge page is a FAILED fetch, never worked around.
+- **robots.txt:** allows `/{site}/jobs/`. `sitemap.xml` (7 MB) has a `lastmod` per job
+  that matched `datePosted`, but it is over the 2 MB fetch cap and isn't used.
+
 ## Bogus-token behaviour (recon 2026-10-31, for empty-board watching)
 
 Checked with curl and an honest user agent against the list endpoints the fetchers
