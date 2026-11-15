@@ -17,9 +17,13 @@ import jakarta.validation.constraints.Size;
  * SafeUrlFetcher, so a bad value costs at most one guarded GET.
  */
 public record WatchedCompanyRequest(
-        @NotBlank(message = "companyName is required") String companyName,
+        @NotBlank(message = "companyName is required")
+        @Size(max = 200, message = "companyName is too long")
+        String companyName,
         @NotNull(message = "atsPlatform is required") AtsPlatform atsPlatform,
         @NotBlank(message = "boardToken is required — never guess it, read it from the live careers URL")
+        // 2000: a CUSTOM board's token is its canonical careers URL.
+        @Size(max = 2000, message = "boardToken is too long")
         String boardToken,
         @Size(max = 2000, message = "careersUrl is too long")
         String careersUrl

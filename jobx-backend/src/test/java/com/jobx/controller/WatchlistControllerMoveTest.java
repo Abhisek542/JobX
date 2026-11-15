@@ -250,7 +250,9 @@ class WatchlistControllerMoveTest {
                 .thenReturn(Optional.of(razorpay));
         when(watchedCompanyRepository.saveAndFlush(any(WatchedCompany.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
-        controller.add(new User(), new WatchedCompanyRequest("Razorpay", AtsPlatform.GREENHOUSE,
+        User secondUser = new User();
+        secondUser.setId(UUID.randomUUID());
+        controller.add(secondUser, new WatchedCompanyRequest("Razorpay", AtsPlatform.GREENHOUSE,
                 "razorpay", "https://evil.example/"));
         verify(companyRepository, never()).fillCareersUrlIfMissing(any(), eq("https://evil.example/"));
     }

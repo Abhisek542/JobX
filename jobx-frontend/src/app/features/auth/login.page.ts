@@ -59,6 +59,7 @@ import { Icon } from '../../shared/ui/icon';
               id="password"
               type="password"
               autocomplete="current-password"
+              maxlength="128"
               placeholder="Password"
               required
               [value]="password()"

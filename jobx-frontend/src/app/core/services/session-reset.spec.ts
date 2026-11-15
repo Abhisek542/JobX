@@ -202,4 +202,25 @@ describe('sign-out resets every per-user store', () => {
 
     expect(ui.navCollapsed()).toBe(true);
   });
+
+  it('signOut revokes the token server-side and still clears locally', () => {
+    const auth = TestBed.inject(AuthStore);
+
+    auth.signOut();
+
+    expect(auth.isAuthenticated()).toBe(false);
+    const req = http.expectOne(`${API}/auth/logout`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.headers.get('Authorization')).toBe('Bearer token-a');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+  });
+
+  it('signOut survives a failed logout call', () => {
+    const auth = TestBed.inject(AuthStore);
+
+    auth.signOut();
+    http.expectOne(`${API}/auth/logout`).flush(null, { status: 500, statusText: 'Server Error' });
+
+    expect(auth.isAuthenticated()).toBe(false);
+  });
 });

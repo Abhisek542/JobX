@@ -50,12 +50,13 @@ import java.util.concurrent.TimeUnit;
  * refuses a server-side client is an ordinary outcome of resolution, and the
  * caller simply moves on to slug probing. Returns empty rather than throwing.
  *
- * Residual risk, accepted for v1: DNS rebinding. The name is resolved for the
- * check and resolved again by the connection, so a record with a one-second TTL
- * could in principle return a public address to the first lookup and a private
- * one to the second. Closing that needs connecting to a pinned IP with the
- * Host header set by hand, which is more machinery than this feature warrants
- * today.
+ * DNS rebinding (security audit 2026-11-14 #5): the check in
+ * requirePublicHttpTarget only exists to give hop 0 a clear 400. The guard that
+ * actually protects the connection is {@link GuardedAddressResolverGroup},
+ * the Netty client's resolver. It applies PrivateAddressGuard to the very
+ * lookup the connection uses, so a record that answers "public" to the
+ * pre-check and "private" to the connect is refused rather than dialled.
+ * Network-level egress rules are still worth having as defence in depth.
  */
 @Component
 @Slf4j
@@ -101,6 +102,8 @@ public class SafeUrlFetcher {
         this.responseTimeout = Duration.ofMillis(responseTimeoutMs);
 
         HttpClient httpClient = HttpClient.create()
+                // Rule 2 at connect time, not just before it (DNS rebinding).
+                .resolver(GuardedAddressResolverGroup.INSTANCE)
                 // Rule 3: off on purpose. Redirects are followed in fetch(), so
                 // that every hop goes through the address check.
                 .followRedirect(false)

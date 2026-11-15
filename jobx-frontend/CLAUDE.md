@@ -87,10 +87,14 @@ file is the adopted improvement scope — read it alongside this one):
   (`@RestControllerAdvice`); `@Valid` on all request DTOs (manual null/blank checks
   in controllers removed). The 401 entry point and the 429 limiter hand-write the
   same JSON shape — keep them in sync if `ApiError` changes.
-- **Prod safety**: `spring.profiles.default: dev`. Outside the `dev` profile,
-  `JwtService` refuses to start on a missing/default `JOBX_JWT_SECRET`;
-  `DevController` is `@Profile("dev")` and `/dev/**` is only permitAll in dev
-  (verified live: 401 under prod). `RateLimitFilter` throttles `/auth/*` per IP
+- **Prod safety**: no default profile (security audit 2026-11-14 #1/#2 —
+  `spring.profiles.default: dev` was removed). Local runs opt in: `./mvnw
+  spring-boot:run` activates `dev` via pom.xml; IDE run configs need
+  `SPRING_PROFILES_ACTIVE=dev`. All committed fallbacks (DB `jobx/jobx`, dev JWT
+  secret) live in `application-dev.yml` only; elsewhere `JOBX_DB_URL`,
+  `JOBX_DB_USERNAME`, `JOBX_DB_PASSWORD` and `JOBX_JWT_SECRET` are required and
+  `JwtService` refuses a missing/default secret. `DevController` is
+  `@Profile("dev")` and `/dev/**` needs a Bearer token even in dev. `RateLimitFilter` throttles `/auth/*` per IP
   (10/min default, `jobx.auth.rate-limit.*` props) with 429 + Retry-After.
   In-memory, single-instance; X-Forwarded-For handling is a TODO if deployed
   behind a proxy.

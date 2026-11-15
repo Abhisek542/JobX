@@ -295,7 +295,7 @@ All endpoints below require `Authorization: Bearer <token>` except `/auth/**`.
 | `GET` | `/profile/filter` | User | 200 | Get filter profile |
 | `PUT` | `/profile/filter` | User | 200 | Upsert filter profile |
 | `DELETE` | `/profile/filter` | User | 204 | Delete filter profile |
-| `POST` | `/dev/fetch` | Anon* | 200 | Trigger full fetch cycle (*dev only) |
+| `POST` | `/dev/fetch` | JWT* | 200 | Trigger full fetch cycle (*dev profile only) |
 
 ### Error Contract
 

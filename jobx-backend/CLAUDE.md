@@ -96,10 +96,14 @@ file is the adopted improvement scope — read it alongside this one):
   `MethodArgumentNotValidException` and `HttpMessageNotReadableException`) — and an
   unknown path returns **401, not 404, for an anonymous caller** on purpose; don't
   "fix" it.
-- **Prod safety**: `spring.profiles.default: dev`. Outside the `dev` profile,
-  `JwtService` refuses to start on a missing/default `JOBX_JWT_SECRET`;
-  `DevController` is `@Profile("dev")` and `/dev/**` is only permitAll in dev
-  (verified live: 401 under prod). `RateLimitFilter` throttles `/auth/*` per IP
+- **Prod safety**: no default profile (security audit 2026-11-14 #1/#2 —
+  `spring.profiles.default: dev` was removed). Local runs opt in: `./mvnw
+  spring-boot:run` activates `dev` via pom.xml; IDE run configs need
+  `SPRING_PROFILES_ACTIVE=dev`. All committed fallbacks (DB `jobx/jobx`, dev JWT
+  secret) live in `application-dev.yml` only; elsewhere `JOBX_DB_URL`,
+  `JOBX_DB_USERNAME`, `JOBX_DB_PASSWORD` and `JOBX_JWT_SECRET` are required and
+  `JwtService` refuses a missing/default secret. `DevController` is
+  `@Profile("dev")` and `/dev/**` needs a Bearer token even in dev. `RateLimitFilter` throttles `/auth/*` per IP
   (10/min default, `jobx.auth.rate-limit.*` props) with 429 + Retry-After.
   In-memory, single-instance; X-Forwarded-For handling is a TODO if deployed
   behind a proxy.
@@ -474,7 +478,8 @@ links `job-boards.eu.greenhouse.io/groww`.
   redirects **by hand** re-checking each hop — leaving Netty's own redirect
   handling on would let a public URL bounce into 127.0.0.1 or a metadata
   endpoint. `PrivateAddressGuard` covers what Java's predicates miss (IPv6
-  `fc00::/7`, `0.0.0.0/8`, CGNAT). DNS rebinding is a known, accepted residual.
+  `fc00::/7`, `0.0.0.0/8`, CGNAT). DNS rebinding was closed 2026-11-15 (see the
+  security audit entry).
   `RateLimitFilter` now carries per-prefix budgets and throttles
   `/watchlist/resolve` separately from `/auth/*`.
 - **Dead ends are recorded**, not just refused: `POST /watchlist/unsupported`
@@ -737,6 +742,31 @@ rolled back its whole board, and the manual caller saw a 409.
 - Tests 258 → 263: four concurrency/release cases in `FetchSchedulerSharedJobsTest` (latch
   based; the same-board case fails with the lock disabled) and one in
   `WatchlistControllerFetchTest`. **Not yet live-verified** against the dev DB.
+
+**Security audit fixes, 2026-11-15** (`docs/security-audit.md` at the repo root,
+Resolution table). Rules this adds:
+- **No default profile.** Local runs set `dev` (`./mvnw spring-boot:run` does it).
+  Committed fallbacks live only in `application-dev.yml`.
+- **Outbound-capable writes spend `OutboundRateLimiter`** (`jobx.outbound.rate-limit.*`).
+  A new endpoint that reaches the network for a user calls `acquire(user.getId())`
+  before the network call. `POST /watchlist` also enforces
+  `jobx.watchlist.max-watches-per-user` (409).
+- **Every request DTO field is size-bounded**, and `RequestSizeLimitFilter` caps
+  bodies at `jobx.http.max-request-body-bytes`. A new DTO gets `@Size` limits.
+- `SafeUrlFetcher`'s Netty client resolves through `GuardedAddressResolverGroup`.
+  Don't swap its `HttpClient` for one without `.resolver(...)`.
+- **Token revocation:** `users.tokens_valid_after` (V14). `POST /auth/logout`
+  sets it; `JwtAuthenticationFilter.isRevoked` refuses tokens with `iat` before it.
+  It logs out every device. Login runs bcrypt for unknown emails too.
+- `GlobalExceptionHandler` now copies `ResponseStatusException` headers (Retry-After).
+- **Accepted risk, DECIDED 2026-11-15:** register returns 409 for a taken email.
+  Hiding it needs email verification, and Abhisek decided not to set up email
+  sending. Don't re-propose it; the `/auth/*` per-IP rate limit is the mitigation.
+- Still open: tokens stay 7-day bearer tokens in localStorage (no refresh-token
+  rotation / HttpOnly cookies).
+- Live-verified on a scratch DB: V14 applies, no-profile jar refuses to start,
+  `/dev/fetch` 401 anonymous, 413/400 bounds, logout → old token 401 while a
+  same-second fresh login works. Tests 758 → 775.
 
 **CURRENT FOCUS (2026-09-06): nothing is mid-flight.** Add-company resolution is
 done and live-verified (above), as are the feed-reload fix, the six-day job TTL
@@ -1066,8 +1096,8 @@ above still describe the code that is live. Update them as each PR lands.
     (`jobx.crawler.render.enabled`) to run without a browser; the code default
     is off, so unit tests never start one. An opt-in Chromium integration test
     does not exist yet.
-  - Known residual: DNS rebinding on the recurring fetch, as for
-    `SafeUrlFetcher`.
+  - DNS rebinding on the recurring fetch is closed (2026-11-15) through
+    `SafeUrlFetcher`'s guarded resolver; the Playwright render path is not.
   - E1: static extraction. JSON-LD `JobPosting` first, then a repeated-DOM-
     structure heuristic with title and URL filters.
   - E2: Playwright rendering for JS-heavy pages. Also used for "rendered

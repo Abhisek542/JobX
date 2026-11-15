@@ -2,6 +2,7 @@ package com.jobx.security;
 
 import com.jobx.entity.User;
 import com.jobx.repository.UserRepository;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -17,6 +18,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.Date;
 import java.util.List;
 import java.util.UUID;
 
@@ -43,9 +46,10 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ")) {
             try {
-                UUID userId = UUID.fromString(jwtService.parseAndValidate(header.substring(7)).getSubject());
+                Claims claims = jwtService.parseAndValidate(header.substring(7));
+                UUID userId = UUID.fromString(claims.getSubject());
                 User user = userRepository.findById(userId).orElse(null);
-                if (user != null) {
+                if (user != null && !isRevoked(user, claims)) {
                     List<GrantedAuthority> authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
                     var authentication = new UsernamePasswordAuthenticationToken(user, null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -55,5 +59,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
         }
         filterChain.doFilter(request, response);
+    }
+
+    /**
+     * True when the user signed out after this token was issued (security
+     * audit #8). Strictly before: iat and the stamp are both whole seconds, so
+     * "<=" would also refuse a fresh login made in the same second as a logout.
+     * A token without iat predates nothing we can check, so it is refused once
+     * any logout has happened.
+     */
+    static boolean isRevoked(User user, Claims claims) {
+        Instant validAfter = user.getTokensValidAfter();
+        if (validAfter == null) {
+            return false;
+        }
+        Date issuedAt = claims.getIssuedAt();
+        return issuedAt == null || issuedAt.toInstant().isBefore(validAfter);
     }
 }

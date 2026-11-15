@@ -2,16 +2,18 @@ spring:
   application:
     name: jobx-backend
 
-  profiles:
-    # Local runs are 'dev' unless a profile is set explicitly. dev enables the
-    # /dev/** tooling and the committed JWT-secret fallback; any other profile
-    # refuses to start without a real JOBX_JWT_SECRET (see JwtService).
-    default: dev
+  # No default profile on purpose (security audit #1): a deployment that forgets
+  # to pick one must not silently become 'dev'. Local runs opt in explicitly —
+  # `./mvnw spring-boot:run` sets 'dev' (pom.xml), and application-dev.yml holds
+  # every local-only fallback (DB credentials, JWT secret).
 
   datasource:
-    url: jdbc:postgresql://localhost:5432/jobx
-    username: jobx
-    password: jobx
+    # No committed credentials (security audit #2). Outside 'dev' these must
+    # come from the environment / a secrets manager, or startup fails on the
+    # unresolved placeholder.
+    url: ${JOBX_DB_URL}
+    username: ${JOBX_DB_USERNAME}
+    password: ${JOBX_DB_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       # Stated rather than left implicit: ten is the whole budget, and it is the
@@ -100,6 +102,9 @@ jobx:
     # later company is ever polled again.
     connect-timeout-ms: 10000
     response-timeout-ms: 60000   # generous: a full Greenhouse board is MBs of JSON
+    # Inbound, not outbound: the cap on any request body (RequestSizeLimitFilter,
+    # security audit #4). Real bodies are a few hundred bytes of JSON.
+    max-request-body-bytes: 65536
   resolve:
     # Add-company resolution: turning a company name, a website or a careers link
     # into an ATS platform + board token, so users never have to know either.
@@ -181,10 +186,22 @@ jobx:
     allowed-origins: ${JOBX_CORS_ORIGINS:http://localhost:4200}
   jwt:
     # Real deployments MUST set JOBX_JWT_SECRET via env var — never commit a real
-    # secret. The fallback only works under the 'dev' profile; JwtService fails
-    # startup with it anywhere else. Keep the value in sync with JwtService.DEV_ONLY_SECRET.
-    secret: ${JOBX_JWT_SECRET:dev-only-insecure-secret-change-me-please-32bytes}
+    # secret. Empty here so JwtService fails startup with a clear message; the
+    # dev fallback lives in application-dev.yml only.
+    secret: ${JOBX_JWT_SECRET:}
     expiration-ms: 604800000   # 7 days
+  outbound:
+    rate-limit:
+      # Security audit #3: POST /watchlist, /watchlist/{id}/fetch and
+      # /watchlist/{id}/move can each reach an ATS or careers page on a user's
+      # behalf. Per-user and global fixed windows (OutboundRateLimiter).
+      per-user-max: 30
+      global-max: 300
+      window-seconds: 60
+  watchlist:
+    # Boards one account may watch, any status. Bounds how much of every fetch
+    # cycle a single user can claim.
+    max-watches-per-user: 50
   auth:
     rate-limit:
       max-attempts: 10     # per IP per /auth/* endpoint per window

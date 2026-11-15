@@ -53,6 +53,7 @@ const MIN_PASSWORD = 8;
               autocomplete="new-password"
               placeholder="Password"
               required
+              maxlength="72"
               aria-describedby="pw-hint"
               [value]="password()"
               (input)="password.set($any($event.target).value)"

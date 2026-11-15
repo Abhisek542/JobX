@@ -6,8 +6,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.core.env.Environment;
-import org.springframework.core.env.Profiles;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -22,7 +20,6 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.util.ArrayList;
 import java.util.List;
 
 @Configuration
@@ -32,7 +29,6 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final RateLimitFilter rateLimitFilter;
-    private final Environment environment;
 
     @Value("${jobx.cors.allowed-origins}")
     private List<String> allowedOrigins;
@@ -74,12 +70,12 @@ public class SecurityConfig {
         // callers and the entry point below overwrites the real status/body
         // with a generic 401. (GlobalExceptionHandler now catches most of these
         // before the forward happens, but keep the net.)
-        List<String> open = new ArrayList<>(List.of("/auth/**", "/error"));
-        // /dev/** is dev-profile tooling — outside dev the controller bean
-        // doesn't exist and the path falls under authenticated like anything else
-        if (environment.acceptsProfiles(Profiles.of("dev"))) {
-            open.add("/dev/**");
-        }
+        //
+        // /dev/** is deliberately NOT here (security audit #1): DevController
+        // only exists under the 'dev' profile, and even there triggering a full
+        // fetch cycle needs a valid token, so a server accidentally started as
+        // 'dev' still can't be driven by anonymous callers.
+        String[] open = {"/auth/**", "/error"};
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -90,7 +86,7 @@ public class SecurityConfig {
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(open.toArray(String[]::new)).permitAll()
+                        .requestMatchers(open).permitAll()
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exceptions -> exceptions

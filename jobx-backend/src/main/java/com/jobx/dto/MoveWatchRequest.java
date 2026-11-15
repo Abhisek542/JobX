@@ -1,6 +1,7 @@
 package com.jobx.dto;
 
 import com.jobx.enums.AtsPlatform;
+import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 
@@ -12,6 +13,8 @@ import jakarta.validation.constraints.NotNull;
  */
 public record MoveWatchRequest(
         @NotNull(message = "atsPlatform is required") AtsPlatform atsPlatform,
-        @NotBlank(message = "boardToken is required") String boardToken
+        @NotBlank(message = "boardToken is required")
+        @Size(max = 2000, message = "boardToken is too long")
+        String boardToken
 ) {
 }

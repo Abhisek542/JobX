@@ -134,6 +134,12 @@
                         </exclude>
                     </excludes>
                     <jvmArguments>-Duser.timezone=Asia/Kolkata</jvmArguments>
+                    <!-- spring-boot:run is a local run, so it opts into 'dev'
+                         explicitly. The packaged jar has no default profile and
+                         fails fast without real DB/JWT env vars. -->
+                    <profiles>
+                        <profile>dev</profile>
+                    </profiles>
                 </configuration>
             </plugin>
             <plugin>
