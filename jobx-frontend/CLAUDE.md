@@ -376,10 +376,13 @@ Detect ATS from careers URL, hit that platform's public job API directly:
 - Amazon (`AMAZON`, token `IND`) and Capgemini (`CAPGEMINI`, token `in-en`): **built
   2026-11-14**. These are single-company job-search APIs, not ATSes; the token is
   the country the search is narrowed to.
+  - SuccessFactors (`SUCCESSFACTORS`, token = the career site's hostname, e.g.
+    `careers-inc.nttdata.com`) and Cognizant (`COGNIZANT`, token = ISO-2 country `IN`):
+    **built 2026-11-15** (add-missing-companies batch 2).
   - The UI lists a platform only once its fetcher ships. `SUPPORTED_PLATFORMS` and
-    `TOKEN_HINTS` hold the thirteen watchable sources. The auth-hero list and the
-    landing page's `READABLE_BOARDS` hold **ATS platforms only**, so Amazon and
-    Capgemini are left out of them on purpose. The hero's platform count is
+    `TOKEN_HINTS` hold the fifteen watchable sources. The auth-hero list and the
+    landing page's `READABLE_BOARDS` hold **ATS platforms only** (SuccessFactors is
+    in them), so Amazon, Capgemini and Cognizant are left out of them on purpose. The hero's platform count is
     `platforms.length`, never a hard-coded number.
   - A `TOKEN_HINTS` entry may carry an optional `suffix`, rendered after the token, for
     subdomain tokens (`<b>brennancenter</b>.applytojob.com`,
@@ -393,11 +396,12 @@ Detect ATS from careers URL, hit that platform's public job API directly:
     - no hint.
   - The backend returns 400 if `POST /watchlist` names a platform with no fetcher.
 
-**Twelve ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable (2026-08-02),
+**Thirteen ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable (2026-08-02),
 SmartRecruiters (2026-08-29), Workday, Rippling, BambooHR, Jobvite, JazzHR and Gusto
 (2026-10-04), and Avature (2026-11-14; token `host/portal` on the customer's own domain,
-e.g. `usijobs.deloitte.com/careersusi`). Two single-company sources were added on
-2026-11-14: Amazon and Capgemini. Verified
+e.g. `usijobs.deloitte.com/careersusi`), and SuccessFactors (2026-11-15; token is the
+career site's hostname). Single-company sources: Amazon and Capgemini (2026-11-14),
+Cognizant (2026-11-15). Verified
 field-level details (JSON shapes, date formats, Workable's two-call design, per-board
 quirks, dead board tokens) are in `jobx-backend/docs/ats-api-reference.md` — read that file before
 touching any fetcher code, not this one.

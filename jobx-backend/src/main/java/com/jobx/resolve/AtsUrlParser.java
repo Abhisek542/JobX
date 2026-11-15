@@ -163,7 +163,29 @@ public final class AtsUrlParser {
         PATTERNS.put(AtsPlatform.CAPGEMINI, caseRules(false,
                 "cg-jobstream-api\\.azurewebsites\\.net/api/job-search\\?[^\\s\"'<>]*?country_code=([a-z]{2}-[a-z]{2})(?![a-z])",
                 "(?<![A-Za-z0-9-])capgemini\\.com/([a-z]{2}-[a-z]{2})/careers"));
+
+        // careers.cognizant.com/india-en/... -> "IN". Only sites BoardTokens knows
+        // map to a country; any other site is left unrecognised.
+        PATTERNS.put(AtsPlatform.COGNIZANT, List.of(new Rule(Pattern.compile(
+                "(?<![A-Za-z0-9-])careers\\.cognizant\\.com/([a-z]+-[a-z]{2})(?=[/?#\"'\\s<]|$)",
+                Pattern.CASE_INSENSITIVE),
+                m -> BoardTokens.cognizantCountryForSite(m.group(1))
+                        .map(BoardTokens.CognizantCountry::code)
+                        .orElse(null))));
     }
+
+    /**
+     * What every SuccessFactors Recruiting Marketing page runs on load
+     * ({@code j2w.init({...})}; "j2w" is jobs2web, the product's old name).
+     * Verified on careers-inc.nttdata.com 2026-11-15.
+     */
+    private static final Pattern SUCCESSFACTORS_INIT = Pattern.compile("\\bj2w\\.init\\(\\s*\\{");
+
+    /** The page's canonical link, which names the site's own host. */
+    private static final Pattern CANONICAL_HOST = Pattern.compile(
+            "<link\\s+rel=\"canonical\"\\s+href=\"https://((?:" + BoardTokens.SUBDOMAIN_LABEL
+                    + "\\.)+[a-z][a-z0-9-]{0,62})[/\"]",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * The meta tag every Avature portal page carries, naming its own portal
@@ -200,10 +222,13 @@ public final class AtsUrlParser {
         // Avature's own host, or its portal meta tags on a customer's domain.
         hint(AtsPlatform.AVATURE, "avature\\.net|avature\\.portal\\.");
         hint(AtsPlatform.GUSTO, "jobs\\.gusto\\.com");
+        // A SuccessFactors career site's own scripts, on the customer's domain.
+        hint(AtsPlatform.SUCCESSFACTORS, "\\bj2w\\.init\\(|jobs2web\\.com");
         // Last: on their own these name the company, not a board, and a page
         // that also mentions a real ATS should be read as that ATS.
         hint(AtsPlatform.AMAZON, "(?<![A-Za-z0-9-])amazon\\.jobs");
         hint(AtsPlatform.CAPGEMINI, "cg-jobstream-api\\.azurewebsites\\.net");
+        hint(AtsPlatform.COGNIZANT, "(?<![A-Za-z0-9-])careers\\.cognizant\\.com");
     }
 
     private static void hint(AtsPlatform platform, String regex) {
@@ -310,6 +335,28 @@ public final class AtsUrlParser {
     }
 
     /**
+     * A SuccessFactors career site on the customer's own domain. As with
+     * Avature, the URL alone can't say it ({@code careers-inc.nttdata.com/go/…}),
+     * so this needs the page: the {@code j2w.init} call names the platform and
+     * the page's canonical link names the host. Both are required.
+     */
+    private static void successFactorsFingerprint(String text, Map<BoardRef, Integer> hits) {
+        if (!SUCCESSFACTORS_INIT.matcher(text).find()) {
+            return;
+        }
+        Matcher canonical = CANONICAL_HOST.matcher(text);
+        if (!canonical.find()) {
+            return;
+        }
+        String host = canonical.group(1).toLowerCase(Locale.ROOT);
+        try {
+            hits.merge(new BoardRef(AtsPlatform.SUCCESSFACTORS, BoardTokens.requireHostname(host)), 1, Integer::sum);
+        } catch (AtsFetchException ignored) {
+            // not a usable hostname
+        }
+    }
+
+    /**
      * The board a single URL points at, if any. Tolerates a bare host with no
      * scheme, which is what users paste about half the time.
      */
@@ -349,6 +396,7 @@ public final class AtsUrlParser {
             }
         }
         avatureFingerprint(text, hits);
+        successFactorsFingerprint(text, hits);
 
         return hits.entrySet().stream()
                 .sorted((a, b) -> Integer.compare(b.getValue(), a.getValue()))
@@ -391,6 +439,8 @@ public final class AtsUrlParser {
             case AVATURE -> avatureBoardUrl(token);
             case AMAZON -> "https://www.amazon.jobs/en/search?country=" + token;
             case CAPGEMINI -> "https://www.capgemini.com/" + token + "/careers/join-capgemini/job-search/";
+            case SUCCESSFACTORS -> "https://" + token + "/search/";
+            case COGNIZANT -> cognizantBoardUrl(token);
             case CUSTOM -> token; // the token is the careers page URL itself
             case UNSUPPORTED -> null;
         };
@@ -409,6 +459,16 @@ public final class AtsUrlParser {
         try {
             BoardTokens.AvatureToken avature = BoardTokens.AvatureToken.parse(token);
             return "https://" + avature.host() + "/" + avature.portal() + "/SearchJobs/";
+        } catch (AtsFetchException e) {
+            return null;
+        }
+    }
+
+    private static String cognizantBoardUrl(String token) {
+        try {
+            BoardTokens.CognizantCountry country = BoardTokens.requireCognizantCountry(token);
+            return "https://careers.cognizant.com/" + country.site() + "/jobs/?cname=" + country.name()
+                    + "&ccode=" + country.code();
         } catch (AtsFetchException e) {
             return null;
         }

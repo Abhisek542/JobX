@@ -185,6 +185,24 @@ Not an ATS: the token is the site code. Paste `https://www.capgemini.com/in-en/c
 |-----------|-------------|------------------|-------|
 | Capgemini | `in-en`     | 708              | Every page is read (8). ~60 inside 6 days by `indexed_at`. `zz-zz` → 400 (no live roles) |
 
+### SUCCESSFACTORS — `SuccessFactorsFetcher` (verified 2026-11-15)
+
+Paste `https://careers-inc.nttdata.com/default/go/View-All-Jobs/3020100/`. The site
+is recognised from its page (`j2w.init` plus the canonical link); the page also links
+an iCIMS board, which is skipped.
+
+| Company  | Board token               | Listed | Notes |
+|----------|---------------------------|--------|-------|
+| NTT DATA | `careers-inc.nttdata.com` | 1,361  | ~360 inside 6 days (221 India); the first fetch took ~14 min live; a re-fetch is 2 list pages |
+
+### COGNIZANT — `CognizantFetcher` (verified 2026-11-15)
+
+Not an ATS: the token is the country. Paste `https://careers.cognizant.com/india-en/`.
+
+| Company   | Board token | Listed (`data-results`) | Notes |
+|-----------|-------------|-------------------------|-------|
+| Cognizant | `IN`        | 558                     | Every page is read (12). 61 inside 6 days; the first fetch took ~7 min (a detail call per id). `US` → 400 (unknown country) |
+
 ---
 
 ## Fast manual run (clean DB)

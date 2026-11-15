@@ -380,6 +380,40 @@ class AtsUrlParserTest {
             assertTrue(AtsUrlParser.parse("https://notcapgemini.com/in-en/careers").isEmpty());
         }
 
+        @Test
+        void cognizantCountrySites() {
+            BoardRef india = new BoardRef(AtsPlatform.COGNIZANT, "IN");
+            assertEquals(india, parsed("https://careers.cognizant.com/india-en/"));
+            assertEquals(india, parsed("careers.cognizant.com/india-en/jobs/?keyword=java"));
+            assertEquals(india, parsed("https://careers.cognizant.com/india-en/jobs/00070228321/sap-vistex-functional/"));
+            // A site Jobx hasn't checked is only a hint, and look-alike hosts are nothing.
+            assertTrue(AtsUrlParser.parse("https://careers.cognizant.com/us-en/").isEmpty());
+            assertEquals(Optional.of(AtsPlatform.COGNIZANT),
+                    AtsUrlParser.platformHint("https://careers.cognizant.com/us-en/"));
+            assertTrue(AtsUrlParser.parse("https://careers.cognizant.com/india-english/").isEmpty());
+            assertTrue(AtsUrlParser.parse("https://notcareers.cognizant.com/india-en/").isEmpty());
+        }
+
+        @Test
+        void successFactorsIsReadFromTheSitesOwnPage() {
+            String page = FixtureSupport.fixture("successfactors-nttdata-list-p0.html");
+            assertTrue(AtsUrlParser.findAll(page)
+                    .contains(new BoardRef(AtsPlatform.SUCCESSFACTORS, "careers-inc.nttdata.com")));
+            // The URL alone says nothing.
+            assertTrue(AtsUrlParser.parse("https://careers-inc.nttdata.com/default/go/View-All-Jobs/3020100/").isEmpty());
+        }
+
+        @Test
+        void successFactorsNeedsBothTheInitCallAndACanonicalHost() {
+            String canonical = "<link rel=\"canonical\" href=\"https://jobs.acme.com/search/\" />";
+            String init = "<script>j2w.init({ 'q': '' });</script>";
+            BoardRef acme = new BoardRef(AtsPlatform.SUCCESSFACTORS, "jobs.acme.com");
+            assertTrue(AtsUrlParser.findAll(canonical + init).contains(acme));
+            assertFalse(AtsUrlParser.findAll(canonical).contains(acme));
+            assertTrue(AtsUrlParser.findAll(init).stream().noneMatch(r -> r.platform() == AtsPlatform.SUCCESSFACTORS));
+            assertEquals(Optional.of(AtsPlatform.SUCCESSFACTORS), AtsUrlParser.platformHint(init));
+        }
+
         /** A real ATS link on the same page outranks the company-source hint. */
         @Test
         void aRealAtsHintOutranksTheCompanySources() {
@@ -424,6 +458,11 @@ class AtsUrlParserTest {
                     AtsUrlParser.boardUrl(AtsPlatform.AMAZON, "IND"));
             assertEquals("https://www.capgemini.com/in-en/careers/join-capgemini/job-search/",
                     AtsUrlParser.boardUrl(AtsPlatform.CAPGEMINI, "in-en"));
+            assertEquals("https://careers-inc.nttdata.com/search/",
+                    AtsUrlParser.boardUrl(AtsPlatform.SUCCESSFACTORS, "careers-inc.nttdata.com"));
+            assertEquals("https://careers.cognizant.com/india-en/jobs/?cname=India&ccode=IN",
+                    AtsUrlParser.boardUrl(AtsPlatform.COGNIZANT, "IN"));
+            assertNull(AtsUrlParser.boardUrl(AtsPlatform.COGNIZANT, "US"));
         }
 
         /** Round-trips: every URL this produces must parse back to what made it. */
@@ -432,7 +471,9 @@ class AtsUrlParserTest {
             for (AtsPlatform platform : AtsPlatform.values()) {
                 // A CUSTOM board's URL is the company's own careers page, which
                 // is exactly what must NOT read as an ATS link (see below).
-                if (platform == AtsPlatform.UNSUPPORTED || platform == AtsPlatform.CUSTOM) {
+                // A SuccessFactors site is recognised from its page, never its URL.
+                if (platform == AtsPlatform.UNSUPPORTED || platform == AtsPlatform.CUSTOM
+                        || platform == AtsPlatform.SUCCESSFACTORS) {
                     continue;
                 }
                 String token = switch (platform) {
@@ -442,6 +483,7 @@ class AtsUrlParserTest {
                     case AVATURE -> "acme.avature.net/careers";
                     case AMAZON -> "IND";
                     case CAPGEMINI -> "in-en";
+                    case COGNIZANT -> "IN";
                     default -> "acme";
                 };
                 String url = AtsUrlParser.boardUrl(platform, token);

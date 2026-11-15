@@ -867,6 +867,22 @@ Detect ATS from careers URL, hit that platform's public job API directly:
   indexed) is used. An unknown site is an empty 200. Never probed. Built 2026-11-14.
   Plan for these two and the next ones (Persistent/Zwayam, Deloitte USI/Avature):
   `docs/add-missing-companies-plan.md` (repo root).
+- SuccessFactors (`SUCCESSFACTORS`, RMK career sites): `{host}/search/?q=&sortColumn=referencedate&sortDirection=desc&startrow=N`
+  (HTML, 25 a page, newest first, with a date on each row) + `/job/x/{id}/` (microdata
+  `[itemprop=description]`). Built 2026-11-15 for NTT DATA (add-missing-companies batch 2,
+  PR 6). The token is the **hostname** on the customer's own domain
+  (`BoardTokens.requireHostname`), so it follows the Avature rules: every request
+  through `SafeUrlFetcher`, no redirect off the host, the `j2w.init(` fingerprint is
+  required, and robots.txt is honoured. It is recognised from the page (`j2w.init` plus
+  the canonical link's host), never the URL. Paging stops at the first row past the
+  TTL, before its detail call. Never probed.
+- Cognizant (`COGNIZANT`, not an ATS): `careers.cognizant.com/{site}/jobs/?cname=..&ccode=..&pagesize=50&page=N`
+  (HTML) + the posting page (JSON-LD). The token is an ISO-2 country
+  (`BoardTokens.requireCognizantCountry`: only `IN` → `india-en`/`India` so far). The
+  list has no dates and no date order, so every page is read; new ids cost a detail
+  call, and stale ones go into `PastTtlMemo`. Cloudflare challenges HTTP/2 clients but
+  not `SafeUrlFetcher`'s honest HTTP/1.1 request. A challenge is a FAILED fetch. Built
+  2026-11-15 (batch 2, PR 7). Both are featured by `V14__featured_companies_batch_2.sql`.
 - iCIMS: **dropped 2026-10-25, will not be built.** Customers have moved to "iCIMS
   Career Sites", a JSON `/api/jobs` on the customer's *own* domain, which would need
   custom-domain tokens. `ICIMS` stays recognised but not watchable: a pasted iCIMS
@@ -891,8 +907,8 @@ Detect ATS from careers URL, hit that platform's public job API directly:
     UNSUPPORTED included. The modal's dead end names the platform.
 - Tiers:
   - **API tier (JSON):** Workday, Rippling, BambooHR.
-  - **HTML tier (jsoup):** Jobvite, JazzHR, Gusto, Avature.
-  - **Single-company sources (JSON, not ATSes):** Amazon, Capgemini. Kept out of the
+  - **HTML tier (jsoup):** Jobvite, JazzHR, Gusto, Avature, SuccessFactors.
+  - **Single-company sources (not ATSes):** Amazon, Capgemini (JSON), Cognizant (HTML). Kept out of the
     marketing platform lists (auth hero, landing `READABLE_BOARDS`).
   - **Not supported:** iCIMS (dropped), Zwayam (bot wall), Recruitee (`{sub}.recruitee.com/api/offers/`
     unverified, not planned).
@@ -951,10 +967,10 @@ Detect ATS from careers URL, hit that platform's public job API directly:
 wall or a robots.txt refusal. Its rules are in the PR E entry under
 "Add-company improvements" below.
 
-**Twelve ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable
+**Thirteen ATS platforms are implemented**: Greenhouse, Lever, Ashby and Workable
 (2026-08-02), SmartRecruiters (2026-08-29), Workday, Rippling, BambooHR, Jobvite,
-JazzHR and Gusto (2026-10-04), and Avature (2026-11-14). Two single-company sources
-were added on 2026-11-14: Amazon and Capgemini. Avature (Deloitte USI), Amazon and
+JazzHR and Gusto (2026-10-04), Avature (2026-11-14) and SuccessFactors (2026-11-15).
+Three single-company sources: Amazon and Capgemini (2026-11-14), Cognizant (2026-11-15). Avature (Deloitte USI), Amazon and
 Capgemini were run end to end in the app on 2026-11-14 (resolve → watch → Check now
 → re-check with nothing new; add-missing-companies PR 5). Workday, Rippling, BambooHR and Jobvite were
 live-tested against the real sites. JazzHR was run end to end in the app on

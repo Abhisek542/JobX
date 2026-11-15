@@ -37,6 +37,19 @@ public enum AtsPlatform {
      */
     CAPGEMINI,
     /**
+     * SAP SuccessFactors Recruiting Marketing ("RMK", formerly jobs2web) career
+     * sites, on the CUSTOMER's own domain (careers-inc.nttdata.com). The token
+     * is the hostname; every request goes through SafeUrlFetcher, as for
+     * Avature (add-missing-companies batch 2, PR 6).
+     */
+    SUCCESSFACTORS,
+    /**
+     * Cognizant's own careers site, not an ATS. The board token is an ISO-2
+     * country ({@code IN}) mapped to its site and filter in BoardTokens
+     * (add-missing-companies batch 2, PR 7).
+     */
+    COGNIZANT,
+    /**
      * A careers page on the company's own site, read by the smart crawler
      * (add-company PR E). The board token is the canonical careers URL. Never
      * probed, never offered in the manual form, and labelled "Crawled" in the feed.
