@@ -25,9 +25,11 @@ import com.jobx.repository.UnsupportedBoardRequestRepository;
 import com.jobx.repository.WatchedCompanyRepository;
 import com.jobx.resolve.CompanyResolver;
 import com.jobx.scheduler.FetchScheduler;
+import com.jobx.security.OutboundRateLimiter;
 import com.jobx.service.WatchlistService;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -83,6 +85,23 @@ public class WatchlistController {
     private boolean curated;
 
     static final String CURATED_ONLY = "During the beta you can watch companies from the list";
+
+    /**
+     * Security audit 2026-11-14 #3: add, "Check now" and move can each reach an
+     * ATS or a careers page on the user's behalf, so they spend a per-user and
+     * global budget. Field-injected (setter) for the same reason as curated:
+     * constructor-built tests get the unlimited default.
+     */
+    private OutboundRateLimiter outboundLimiter = OutboundRateLimiter.unlimited();
+
+    /** Most boards one user may watch (any status — PAUSED can be resumed). */
+    @Value("${jobx.watchlist.max-watches-per-user:50}")
+    private int maxWatchesPerUser = 50;
+
+    @Autowired
+    void setOutboundLimiter(OutboundRateLimiter outboundLimiter) {
+        this.outboundLimiter = outboundLimiter;
+    }
 
     public WatchlistController(WatchedCompanyRepository watchedCompanyRepository,
                                CompanyRepository companyRepository,
@@ -208,6 +227,11 @@ public class WatchlistController {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, CURATED_ONLY);
             }
         }
+        if (watchedCompanyRepository.countByUser(user) >= maxWatchesPerUser) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "you can watch at most " + maxWatchesPerUser + " companies — remove one first");
+        }
+        outboundLimiter.acquire(user.getId());
         Company company = getOrCreateCompany(request.atsPlatform(),
                 boardToken(request.atsPlatform(), request.boardToken()), request.companyName());
         rememberCareersUrl(company, request.careersUrl());
@@ -262,6 +286,7 @@ public class WatchlistController {
             }
         }
 
+        outboundLimiter.acquire(user.getId());
         FetchScheduler.FetchResult result = fetchScheduler.fetchCompany(company, user);
 
         // The board is mid-fetch right now (the cycle, or another watcher's
@@ -333,6 +358,7 @@ public class WatchlistController {
         }
         AtsPlatform platform = old.getMovedToPlatform();
         String token = old.getMovedToToken();
+        outboundLimiter.acquire(user.getId());
 
         AtsFetcher fetcher = fetcherRegistry.getFetcher(platform).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.CONFLICT,

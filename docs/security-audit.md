@@ -136,3 +136,16 @@ Recommended action: consider short-lived access tokens with refresh-token rotati
 - `npm audit --omit=dev` completed and reported the Angular Router advisory above.
 - Backend tests and Maven dependency auditing were not completed because Maven was unavailable and the Maven wrapper failed in the current environment.
 - No live penetration test or production infrastructure review was performed.
+
+## Resolution (2026-11-15, branch `task/security_audit_fix`)
+
+| # | Status | What changed |
+|---|---|---|
+| 1 | Fixed | No default profile. Dev fallbacks moved to `application-dev.yml`; `./mvnw spring-boot:run` opts into `dev` via pom.xml. `/dev/**` needs a Bearer token even in dev. Verified live: the packaged jar with no profile refuses to start. |
+| 2 | Fixed | Datasource is `JOBX_DB_URL` / `JOBX_DB_USERNAME` / `JOBX_DB_PASSWORD` with no committed defaults outside `dev`. **Rotate `jobx/jobx` anywhere it was used outside local development.** |
+| 3 | Fixed | `OutboundRateLimiter`: per-user (30/min) and global (300/min) budgets on add, Check now and move; 429 + Retry-After. Per-user watch quota (50). |
+| 4 | Fixed | `RequestSizeLimitFilter` caps bodies at 64 KB (413). Passwords 8–72 (register) / ≤128 (login); ≤50 keywords and ≤50 excludes of ≤100 chars; exp ≤60; company name ≤200; board tokens ≤2000. |
+| 5 | Fixed | `GuardedAddressResolverGroup` is the Netty resolver for `SafeUrlFetcher`, so the address check runs on the lookup the connection uses. Verified with a local server: a guarded client refuses `localhost`. Egress firewalling is still recommended. Residual: the Playwright render path resolves in Chromium and is still guarded per request route only. |
+| 6 | Fixed | Angular 21.2.26 (router included), CLI/build 21.2.30. `npm audit --omit=dev`: 0 vulnerabilities. |
+| 7 | Fixed in part, rest accepted | Login now runs bcrypt for unknown emails too, so timing no longer reveals accounts. Register still returns 409 for a taken email. **Accepted risk (2026-11-15):** hiding it needs email verification, and email sending will not be set up. The per-IP rate limit on `/auth/*` stays as the mitigation. |
+| 8 | Partly | Server-side revocation: `POST /auth/logout` stamps `users.tokens_valid_after` (V14); the JWT filter refuses older tokens. The sign-out button calls it. Tokens are still 7-day bearer tokens in localStorage; refresh-token rotation in HttpOnly cookies was not built. |

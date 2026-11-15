@@ -1,0 +1,15 @@
+# Local development only. Activated explicitly (`./mvnw spring-boot:run` does it
+# via pom.xml; elsewhere SPRING_PROFILES_ACTIVE=dev) — never a default profile.
+# Everything here is a committed, publicly known fallback; none of it may reach
+# a real deployment.
+spring:
+  datasource:
+    url: ${JOBX_DB_URL:jdbc:postgresql://localhost:5432/jobx}
+    username: ${JOBX_DB_USERNAME:jobx}
+    password: ${JOBX_DB_PASSWORD:jobx}
+
+jobx:
+  jwt:
+    # Keep in sync with JwtService.DEV_ONLY_SECRET, which refuses this value
+    # outside the 'dev' profile.
+    secret: ${JOBX_JWT_SECRET:dev-only-insecure-secret-change-me-please-32bytes}

@@ -12,9 +12,11 @@ import com.jobx.repository.WatchedCompanyRepository;
 import com.jobx.fetcher.FetcherRegistry;
 import com.jobx.scheduler.FetchScheduler;
 import com.jobx.resolve.CompanyResolver;
+import com.jobx.security.OutboundRateLimiter;
 import com.jobx.service.WatchlistService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -88,6 +90,19 @@ class WatchlistControllerFetchTest {
         assertEquals(4, response.newJobs());
         assertEquals(2, response.newMatches());
         assertNotNull(response.checkedAt());
+    }
+
+    @Test
+    void outboundBudgetExhaustedIs429WithoutFetching() {
+        // Security audit #3: "Check now" spends the per-user outbound budget.
+        controller.setOutboundLimiter(new OutboundRateLimiter(0, 100, 60));
+        company.setLastFetchedAt(null);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> controller.fetchNow(watch.getId(), owner));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
+        verify(fetchScheduler, never()).fetchCompany(any(), any());
     }
 
     @Test

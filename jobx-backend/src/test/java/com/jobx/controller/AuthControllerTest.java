@@ -11,10 +11,12 @@ import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -95,6 +97,38 @@ class AuthControllerTest {
             assertTrue(validator.validate(request).isEmpty());
         }
         assertEquals("a.b@example.com", request.email());
+    }
+
+    @Test
+    void unknownEmailStillPaysForABcryptCheck() {
+        // Security audit #7: skipping bcrypt for an unknown email made response
+        // time reveal which addresses have accounts.
+        when(userRepository.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> controller.login(new LoginRequest("nobody@example.com", "password1")));
+
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
+        verify(passwordEncoder).matches(eq("password1"), anyString());
+    }
+
+    @Test
+    void logoutRevokesEveryTokenIssuedBeforeNow() {
+        User user = storedUser();
+        Instant before = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS);
+
+        controller.logout(user);
+
+        ArgumentCaptor<Instant> stamp = ArgumentCaptor.forClass(Instant.class);
+        verify(userRepository).revokeTokensIssuedBefore(eq(user.getId()), stamp.capture());
+        assertFalse(stamp.getValue().isBefore(before));
+        assertEquals(0, stamp.getValue().getNano(), "whole seconds, like a JWT iat");
+    }
+
+    @Test
+    void anonymousLogoutIsANoOp() {
+        controller.logout(null);
+        verify(userRepository, never()).revokeTokensIssuedBefore(any(), any());
     }
 
     private User storedUser() {

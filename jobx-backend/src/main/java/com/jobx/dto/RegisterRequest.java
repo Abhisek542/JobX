@@ -7,7 +7,9 @@ import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
         @NotBlank @Email String email,
-        @NotBlank @Size(min = 8, message = "password must be at least 8 characters") String password
+        // 72: BCrypt only reads the first 72 bytes, so anything longer would be
+        // silently truncated — and an unbounded field is free CPU/memory for a caller.
+        @NotBlank @Size(min = 8, max = 72, message = "password must be 8 to 72 characters") String password
 ) {
     // Runs at deserialization, before @Valid — validation sees the canonical email.
     public RegisterRequest {

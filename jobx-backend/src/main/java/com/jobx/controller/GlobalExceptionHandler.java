@@ -49,7 +49,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiError> handleResponseStatus(ResponseStatusException ex) {
         HttpStatus status = HttpStatus.valueOf(ex.getStatusCode().value());
         String code = status.name().toLowerCase(Locale.ROOT);
+        // Headers carry e.g. Retry-After on an OutboundRateLimiter 429.
         return ResponseEntity.status(status)
+                .headers(ex.getHeaders())
                 .body(ApiError.of(status.value(), code, ex.getReason()));
     }
 

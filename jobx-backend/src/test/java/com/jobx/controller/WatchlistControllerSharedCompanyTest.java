@@ -14,6 +14,7 @@ import com.jobx.fetcher.AtsFetcher;
 import com.jobx.fetcher.FetcherRegistry;
 import com.jobx.scheduler.FetchScheduler;
 import com.jobx.resolve.CompanyResolver;
+import com.jobx.security.OutboundRateLimiter;
 import com.jobx.service.MatchingService;
 import com.jobx.service.WatchlistService;
 import org.junit.jupiter.api.BeforeEach;
@@ -81,6 +82,29 @@ class WatchlistControllerSharedCompanyTest {
 
         when(watchedCompanyRepository.saveAndFlush(any(WatchedCompany.class)))
                 .thenAnswer(inv -> inv.getArgument(0));
+    }
+
+    @Test
+    void addPastTheWatchQuotaIsRefusedBeforeAnyNetworkOrWrite() {
+        // Security audit #3: 50 watches by default, counted across statuses.
+        when(watchedCompanyRepository.countByUser(user)).thenReturn(50L);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                controller.add(user, new WatchedCompanyRequest("Razorpay", AtsPlatform.GREENHOUSE, "razorpay")));
+
+        assertEquals(HttpStatus.CONFLICT, ex.getStatusCode());
+        verifyNoInteractions(companyRepository, matchingService);
+    }
+
+    @Test
+    void addPastTheOutboundBudgetIs429BeforeAnyNetworkOrWrite() {
+        controller.setOutboundLimiter(new OutboundRateLimiter(0, 100, 60));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class, () ->
+                controller.add(user, new WatchedCompanyRequest("Razorpay", AtsPlatform.GREENHOUSE, "razorpay")));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
+        verifyNoInteractions(companyRepository, matchingService);
     }
 
     @Test

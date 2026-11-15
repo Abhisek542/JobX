@@ -87,7 +87,7 @@ export class AppShell {
   }
 
   protected signOut(): void {
-    this.auth.clear();
+    this.auth.signOut();
     void this.router.navigate(['/']);
   }
 }

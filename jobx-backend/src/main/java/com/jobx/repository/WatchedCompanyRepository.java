@@ -16,6 +16,9 @@ import java.util.UUID;
 public interface WatchedCompanyRepository extends JpaRepository<WatchedCompany, UUID> {
     List<WatchedCompany> findByUser(User user);
 
+    /** Drives the per-user watch quota in POST /watchlist. */
+    long countByUser(User user);
+
     /**
      * Whether this user already watches this board — drives the "already on your
      * watchlist" state in add-company, so a user is told before they submit

@@ -9,7 +9,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 /**
  * Dev-only tooling — the bean simply doesn't exist outside the 'dev' profile,
- * and SecurityConfig only permits /dev/** anonymously in dev too.
+ * and even in dev it needs an authenticated caller (Bearer token), like any
+ * other non-/auth route.
  */
 @RestController
 @RequestMapping("/dev")

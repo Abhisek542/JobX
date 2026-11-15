@@ -52,13 +52,27 @@ export class AuthStore {
   }
 
   /**
+   * The user chose to sign out: revoke the token server-side (security audit
+   * #8), then end the client session. Fire-and-forget — signing out locally
+   * must never wait on, or fail because of, the network.
+   */
+  signOut(): void {
+    const token = this.token();
+    if (token) {
+      this.api.logout(token).subscribe({ error: () => undefined });
+    }
+    this.clear();
+  }
+
+  /**
    * Ends the whole client session: the token, and every root store holding the
    * user's data. Both sign-out paths come through here (the sidebar button and
    * the 401 handler in errorInterceptor). The stores are root singletons whose
    * load() is a no-op once loaded, so without the resets the next user to sign
    * in on this tab would be shown this user's feed, watchlist and profile.
    *
-   * Nothing to revoke server-side — the JWT is stateless.
+   * Local only. The 401 path lands here with a token the server already
+   * refuses; the sign-out button goes through signOut(), which also revokes.
    */
   clear(): void {
     this.session.set(null);
