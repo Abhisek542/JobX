@@ -234,6 +234,30 @@ class FetchSchedulerHealthTest {
         assertEquals(Company.MoveReason.NATIVE_AVAILABLE, company.getMovedToReason());
     }
 
+    // ---- lastCompletedAt, read by FetchSchedulerHealthIndicator ----
+
+    @Test
+    void completedCycleIsStamped() {
+        when(fetcher.fetch(eq(company), any())).thenThrow(new AtsFetchException("board is down"));
+        when(companyRepository.findAllWithActiveWatchers()).thenReturn(List.of(company));
+        assertTrue(scheduler.lastCompletedAt().isEmpty());
+
+        java.time.Instant before = java.time.Instant.now();
+        scheduler.fetchAllCompanies();
+
+        // A failing board is a completed cycle; only the cycle dying counts against health.
+        assertTrue(scheduler.lastCompletedAt().isPresent());
+        assertFalse(scheduler.lastCompletedAt().get().isBefore(before));
+    }
+
+    @Test
+    void cycleThatDiesEarlyIsNotStamped() {
+        when(companyRepository.findAllWithActiveWatchers()).thenThrow(new RuntimeException("db down"));
+
+        assertThrows(RuntimeException.class, () -> scheduler.fetchAllCompanies());
+        assertTrue(scheduler.lastCompletedAt().isEmpty());
+    }
+
     @Test
     void cycleHandsItsBoardsToTheRedetectorAndSurvivesItFailing() {
         when(fetcher.fetch(eq(company), any())).thenReturn(List.of());

@@ -35,9 +35,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * by ip|path and pruned opportunistically, so memory is bounded by distinct
  * client IPs per window.
  *
- * NOTE: uses the socket address. If v1 ever deploys behind a reverse proxy,
- * derive the client IP from X-Forwarded-For (trusting only the proxy) or all
- * users share the proxy's budget.
+ * Keys on getRemoteAddr(). Behind Render's load balancer that would be the
+ * proxy for every request (one global budget), so application-prod.yml sets
+ * server.forward-headers-strategy: native: Tomcat's RemoteIpValve rewrites the
+ * remote address from X-Forwarded-For, trusting only internal proxy addresses.
  */
 @Component
 @Slf4j
