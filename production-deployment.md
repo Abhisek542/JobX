@@ -123,14 +123,17 @@ Verify: `./mvnw verify`; run locally with `SPRING_PROFILES_ACTIVE=prod` and a de
 
 ### PR 3 — Docker image
 
+Built 2026-11-21. Differs from the original plan in the JVM flags and the build tool (below).
+
 1. **`jobx-backend/Dockerfile`**, multi-stage:
-   - build: `eclipse-temurin:17-jdk` (or `maven:3.9-eclipse-temurin-17`), `./mvnw -B -DskipTests package`
-   - run: `mcr.microsoft.com/playwright/java:v1.63.0-noble` (match the `playwright` version in `pom.xml`; bump both together)
-   - `ENV SPRING_PROFILES_ACTIVE=prod`
-   - `JAVA_TOOL_OPTIONS="-Xmx300m -Xss512k -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"`
-   - non-root user; `EXPOSE 8080`; `ENTRYPOINT ["java","-jar","/app/app.jar"]`
+   - build: `maven:3.9-eclipse-temurin-17`, `mvn -B -DskipTests package` (not `./mvnw`: it is checked in with CRLF line endings and won't run on Linux)
+   - run: `mcr.microsoft.com/playwright/java:v1.63.0-noble` (match the `playwright` version in `pom.xml`; bump both together). Its JVM is Java 25; the jar targets 17 and runs fine on it.
+   - `ENV SPRING_PROFILES_ACTIVE=prod`, `MALLOC_ARENA_MAX=2`
+   - `JAVA_TOOL_OPTIONS="-Xmx224m -Xss512k -XX:MaxMetaspaceSize=128m -XX:ReservedCodeCacheSize=48m -XX:MaxDirectMemorySize=64m -XX:TieredStopAtLevel=1 -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"`.
+     The originally planned `-Xmx300m` (and `-Xmx256m` with the full JIT) was **OOM-killed** under `docker run --memory=512m --cpus=1` during a first fetch cycle over the 28 featured boards: about 210 MB of native memory is fixed (metaspace ~80, C2 compiler ~29, code cache ~28 MB…), and the heap grows to its cap. The Dockerfile comment has the measurements; re-measure the same way before changing the flags.
+   - non-root user (`pwuser`); `EXPOSE 8080`; `ENTRYPOINT ["java","-jar","/app/app.jar"]`
 2. **`.dockerignore`** (`target/`, `.idea/`, `*.iml`, docs, mockups).
-3. Verify locally: `docker build`, then `docker run` with prod env vars against a local Postgres using `sslmode=disable` → R2 must reject it (proves the guard); then with a throwaway Supabase connection string → boots, `/actuator/health` = UP, `docker stats` memory stays under ~450 MB through one fetch cycle.
+3. Verify locally: `docker build`, then `docker run` with prod env vars against a local Postgres using `sslmode=disable` → R2 must reject it (proves the guard); then with a throwaway Supabase connection string → boots, `/actuator/health` = UP, and memory stays under the 512 MB cap (`--memory=512m`) through one fetch cycle. A first cycle on an empty database takes ~47 min, mostly NTT DATA's per-request politeness pause.
 
 ### PR 4 — frontend config
 
