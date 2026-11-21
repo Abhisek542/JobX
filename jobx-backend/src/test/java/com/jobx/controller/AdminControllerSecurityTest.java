@@ -15,6 +15,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -41,6 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * is the one the app itself derives from users.role.
  */
 @WebMvcTest(AdminController.class)
+// ProdConfigValidator's R1 refuses to start a context with no active profile.
+@ActiveProfiles("dev")
 @Import(SecurityConfig.class)
 @TestPropertySource(properties = "jobx.cors.allowed-origins=http://localhost:4200")
 class AdminControllerSecurityTest {
