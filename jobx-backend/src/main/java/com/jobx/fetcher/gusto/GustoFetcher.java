@@ -301,6 +301,8 @@ public class GustoFetcher implements AtsFetcher {
             job.setLocation(JsonLd.location(posting));
         }
 
+        JsonLd.applyExperience(posting, job);
+
         job.setRawJson(posting.toString());
         return true;
     }

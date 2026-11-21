@@ -107,8 +107,22 @@ const STATUS_TAG: Record<MatchStatus, { cls: string; text: string } | null> = {
                 <span class="dot"></span>
                 <span>{{ l }}</span>
               }
+              @if (match().location; as loc) {
+                <span class="dot"></span>
+                <span>{{ loc }}</span>
+              }
               <span class="dot"></span>
               <span>Found {{ found() }}</span>
+              @if (match().stale && !expired()) {
+                <!-- A saved/applied row the profile moved on from keeps its old
+                     score (audit §5); say it's a snapshot, don't pass it off as current. -->
+                <span class="dot"></span>
+                <span
+                  style="color:var(--warn)"
+                  title="Scored before your preferences or this posting last changed"
+                  >Older score</span
+                >
+              }
               @if (expired(); as gone) {
                 <!-- Jobx stopped tracking this posting after six days. It is kept
                      only because you saved or applied to it, and the apply link

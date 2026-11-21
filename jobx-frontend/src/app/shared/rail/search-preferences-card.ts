@@ -43,7 +43,7 @@ import { Icon } from '../ui/icon';
           <button class="pref" type="button" (click)="edit.emit()">
             <app-icon name="x-circle" size="sm" />
             <span class="pref-text">
-              <span class="lb">Exclude words · removes the role entirely</span>
+              <span class="lb">Exclude words · drops on a title hit, −20 in the description</span>
               <span class="vl exclude">{{ excludeWords() }}</span>
             </span>
             <app-icon name="chevron-right" size="xs" />
@@ -57,6 +57,18 @@ import { Icon } from '../ui/icon';
             </span>
             <app-icon name="chevron-right" size="xs" />
           </button>
+
+          <button class="pref" type="button" (click)="edit.emit()">
+            <app-icon name="sliders" size="sm" />
+            <span class="pref-text">
+              <span class="lb">Location · roles elsewhere are left out</span>
+              <span class="vl">{{ store.locationLabel() }}</span>
+            </span>
+            <app-icon name="chevron-right" size="xs" />
+          </button>
+          @if (store.rescoring()) {
+            <p class="fine" style="margin:8px 4px 0">Rescoring your feed in the background…</p>
+          }
         }
       </div>
     </section>

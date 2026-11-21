@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.List;
@@ -66,9 +68,29 @@ public class Match {
     @Column(name = "job_expired_at")
     private Instant jobExpiredAt;
 
-    // 0–100 from MatchScorer: keywordScore (0-70) + experienceScore (0-30)
+    // 0–100 from MatchScorer: keyword (0-70) + experience (0-30) - exclusion penalty
     @Column(nullable = false)
     private Integer score;
+
+    /**
+     * Which MatchScorer rules produced {@link #score} (V16). 1 = every row
+     * scored before V16. Lets the feed tell a current score from a snapshot.
+     */
+    @Column(name = "scoring_version", nullable = false)
+    private Integer scoringVersion = 1;
+
+    /**
+     * When the score was last computed. Compared with the profile's
+     * updatedAt: a SEEN/APPLIED/DISMISSED row the profile no longer matches
+     * keeps its old score, and this is how the UI knows it is historical.
+     */
+    @Column(name = "scored_at")
+    private Instant scoredAt;
+
+    /** MatchScorer.Explanation as JSON: per-keyword field hits, experience and location state. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "explanation", columnDefinition = "jsonb")
+    private String explanation;
 
     // Which of the user's keywords actually matched — stored for feed display
     @Column(name = "matched_keywords", columnDefinition = "text[]")

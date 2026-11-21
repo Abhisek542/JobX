@@ -128,16 +128,22 @@ export function searchMatches(matches: readonly MatchResponse[], query: string) 
 }
 
 /** Step 3 — sort. Ties fall back to score so the order is stable. */
+/**
+ * Every sort is total (job-matching audit §4): equal scores fall back to
+ * newest, equal times to score, and the id settles anything left, so the
+ * feed never reshuffles between reloads. Mirrors GET /matches' server order
+ * (score desc, createdAt desc, id asc).
+ */
 export function sortMatches(matches: readonly MatchResponse[], sort: SortMode) {
+  const time = (m: MatchResponse) => new Date(m.createdAt).getTime();
+  const byId = (a: MatchResponse, b: MatchResponse) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   const list = [...matches];
   switch (sort) {
     case 'newest':
-      return list.sort(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-      );
+      return list.sort((a, b) => time(b) - time(a) || b.score - a.score || byId(a, b));
     case 'score':
     default:
-      return list.sort((a, b) => b.score - a.score);
+      return list.sort((a, b) => b.score - a.score || time(b) - time(a) || byId(a, b));
   }
 }
 
@@ -285,4 +291,49 @@ export function pageRangeLabel(
 
 function range(from: number, to: number): number[] {
   return Array.from({ length: to - from + 1 }, (_, i) => from + i);
+}
+
+// ── Scoring v2 explanation (job-matching audit P3) ─────────────────────────
+
+export interface ExplanationLine {
+  label: string;
+  value: string;
+  tone: 'ok' | 'bad' | 'dim' | '';
+}
+
+/**
+ * The drawer's "Why this score" rows, read straight off the explanation the
+ * backend persisted when it scored the match. Null for a v1 row (no
+ * explanation stored); the drawer then says the score predates explanations.
+ */
+export function explainMatch(match: Pick<MatchResponse, 'explanation'>): ExplanationLine[] | null {
+  const e = match.explanation;
+  if (!e) return null;
+  const lines: ExplanationLine[] = e.keywordHits.map((h) => ({
+    label: `${h.keyword}${h.matchedAs && h.matchedAs !== h.keyword.toLowerCase() ? ` (as "${h.matchedAs}")` : ''}`,
+    value: h.field === 'title' ? 'in title' : 'in description',
+    tone: 'ok',
+  }));
+  lines.push({ label: 'Keyword points', value: `${e.keywordPoints}/70`, tone: '' });
+
+  const x = e.experience;
+  lines.push(
+    x.state === 'fit'
+      ? { label: 'Experience fits your range', value: `${x.points}/30`, tone: 'ok' }
+      : x.state === 'gap'
+        ? { label: `Experience ${x.gapYears} yr outside your range`, value: `${x.points}/30`, tone: 'bad' }
+        : x.state === 'unknown'
+          ? { label: 'Experience not stated by the posting', value: `${x.points}/30`, tone: 'dim' }
+          : { label: 'Experience (no preference set)', value: `${x.points}/30`, tone: '' },
+  );
+
+  for (const ex of e.exclusions) {
+    lines.push({ label: `Description mentions "${ex.word}"`, value: '-20', tone: 'bad' });
+  }
+
+  const loc = e.location;
+  if (loc.state === 'matched') lines.push({ label: 'Location matches your preferences', value: '✓', tone: 'ok' });
+  else if (loc.state === 'unknown')
+    lines.push({ label: 'Location unknown — not stated by the board', value: '?', tone: 'dim' });
+  return lines;
 }

@@ -300,6 +300,7 @@ public class JobviteFetcher implements AtsFetcher {
         }
         job.setDescription(description);
         ExperienceParser.parse(description, job);
+        JsonLd.applyExperience(posting, job);
 
         LocalDate posted = null;
         if (posting != null) {

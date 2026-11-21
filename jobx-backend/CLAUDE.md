@@ -1168,37 +1168,68 @@ above still describe the code that is live. Update them as each PR lands.
 - Out of scope for now: email alerts, and guessing a website from a company
   name.
 
-## The matching engine — VERIFIED, port this logic, don't redesign it
+## The matching engine — scoring v2 (DECIDED 2026-11-21)
 
-Built and run standalone (`MatchScorer.java`), confirmed correct against 5 test
-profiles, and re-confirmed after the Spring port (see Implementation status above).
-Each user has their own `keywords`, `excludeWords`, `expMin`, `expMax`.
+v1 (below, "History") was replaced after `docs/job-matching-audit.md`. Abhisek
+approved every rule change; the audit's section 10 maps each finding to its fix.
+`MatchScorer.SCORING_VERSION = 2`, migration `V16__matching_v2.sql`. Each user
+has `keywords`, `excludeWords`, `expMin`, `expMax` and, since V16, optional
+`countries` (ISO-2), `cities` (canonical lower-case) and `workModes`.
 
-1. **Hard exclude**: any exclude-word anywhere in title/description → job dropped entirely.
-2. **Keyword match is OR, not AND**: needs ≥1 keyword match to appear. Title hits count
-   double vs. description-only. `keywordScore = round(70 * min(1, actualWeight / (keywords.size * 2)))`,
-   `actualWeight = titleHits*2 + descOnlyHits*1`.
-3. **Experience is a SOFT filter** (explicit decision, do not make hard): overlapping
-   range = full 30 points, else `experienceScore = max(0, 30 - distanceInYears * 10)`.
-   Never excludes on experience mismatch.
-4. Total = `keywordScore + experienceScore`, 0–100, sort feed descending.
+0. **Location is a hard gate only when the profile opts in.** Empty lists =
+   no constraint (every pre-V16 profile). The frontend prefills India for a NEW
+   profile only. Job location is normalized by `LocationNormalizer` into
+   `country_codes`/`cities`/`workplace_type` (ATS hint wins). A role is kept if
+   any of its locations fits. **Unknown location passes**, labelled, never
+   assumed Indian. Remote roles skip the city check.
+1. **Exclude words are field-aware.** Title or employment-type hit → dropped.
+   Description-only hit → −20 each, the role stays. Which word, which field is
+   stored.
+2. **Keywords are OR, scored by strength**: strongest hit 60 (title) or 40
+   (description), plus 5 per extra hit weight (title 2, description 1), capped
+   at +10, max 70. **A keyword the job lacks never lowers its score** (v1's
+   coverage formula did). Curated aliases (`KeywordAliases`, versioned) count;
+   no stemming or semantics.
+3. **Experience is SOFT** (never excludes): fit 30, gap `max(0, 30 − 10·years)`,
+   a null bound is open, min>max is swapped. **Job range unknown → 15**
+   ("experience unknown"); profile with no preference → 30.
+4. Total = keyword + experience − penalties, clamped 0–100. Feed order: score
+   desc, created desc, id asc.
 
-**Fixed 2026-07-18:** matching uses word-boundary matching, not plain substring — "Java" no longer matches inside "JavaScript" (see Implementation status above for the full story, including why this same bug was zeroing out the `matches` table entirely via `excludeWords`).
+Matching rules that carried over: whole-word only (`java` ≠ `javascript`,
+`lead` ≠ `leading`), and a boundary only on a side ending in a word character
+(`C++`, `C#`, `.NET` work). Since v2 the word class is Unicode
+(`[\p{L}\p{M}\p{N}_]`) and lower-casing is `Locale.ROOT` (`TextMatch`).
+Descriptions are scanned up to 50,000 chars.
 
-**Amended 2026-08-15:** the 07-18 fix used `\bword\b`, which silently matched
-*nothing* for any keyword whose first or last character isn't a word character —
-`C++`, `C#`, `.NET`. `containsWord` now applies a boundary only on the side that
-ends in a word char, so those work while "Java"/"JavaScript" stays correctly
-separated. Full story in Implementation status above.
+Around the scorer:
+- Each match stores `scoring_version`, `scored_at` and an `explanation` jsonb.
+  `MatchResponse.stale` = old version, or scored before the profile's
+  `updatedAt` or the job's `last_changed_at`. SEEN/APPLIED/DISMISSED rows the
+  profile no longer matches keep their score, flagged stale.
+- Profile saves go through `ProfileRescoreCoordinator`: inline up to
+  `jobx.matching.sync-rescore-max-jobs` (2000) jobs, else background, coalesced
+  per user; `GET /profile/filter/rescore` reports progress. `POST
+  /admin/rescore` queues everyone — run it once after deploying V16 to move v1
+  scores to v2.
+- Known jobs are refreshed: content hash per job; list-only fetchers
+  (`AtsFetcher.refreshesAllStored()`) re-offer everything, detail-call fetchers
+  a per-board budget (`jobx.fetch.refresh-per-board`, 10, plus incomplete
+  jobs). A changed job is updated in place and its matches reconciled
+  (`MatchingService.reconcileChangedJobs`).
+- **Guards:** `MatchScorerTest` pins every rule with worked arithmetic;
+  `shared/scoring-vectors.json` (repo root) is run by both
+  `SharedScoringVectorsTest` and the frontend's `landing-scorer.spec.ts`, so
+  the landing playground can't drift from the real scorer. A rule change means
+  bumping `SCORING_VERSION`, updating `landing-scorer.ts`, and the vectors.
 
-**Amended 2026-09-13 (BUG_REPORT #4):** rule 3 was only applied when all four bounds
-were set, but `ExperienceParser` sets only `expMin` for "5+ years" / "minimum X years",
-so those roles (and any min-only or max-only profile) always got the full 30. A null
-bound is now **open** (min → 0, max → ∞): a gap is counted only where a real bound
-exists on each side. A fully-null range still scores 30; four-bound behaviour is
-unchanged. `MatchScorerTest` (36 tests)
-pins down every rule in this section — change the scoring rules and it will tell
-you; that suite is the guard against a third silent-matching bug.
+### History (v1, superseded)
+
+v1: any exclude word anywhere dropped the role; `keywordScore =
+round(70 · min(1, (2·titleHits + descHits) / (2·keywords)))`; unknown
+experience scored the full 30; no location. Word-boundary fixes 2026-07-18 and
+2026-08-15 and open experience bounds 2026-09-13 (BUG_REPORT #4) are all still
+in v2. See Implementation status for those stories.
 
 ## Data model
 
@@ -1219,6 +1250,12 @@ Match           (id, user_id, job_id?, company_id, job_title, apply_url,
                  score, matched_keywords[], created_at, job_expired_at?,
                  status: new/seen/applied/dismissed)      ← job_id NULLABLE since V5
 ```
+
+V16 (scoring v2) adds: `jobs.country_codes[]`, `cities[]`, `workplace_type`,
+`content_hash`, `last_checked_at`, `last_changed_at`;
+`filter_profiles.countries[]`, `cities[]`, `work_modes[]`;
+`matches.scoring_version`, `scored_at`, `explanation` (jsonb). `location` is
+now scored (see the matching engine section).
 
 Actual implemented `jobs` schema differs slightly: `platform_posted_at` (ATS's own
 timestamp, display only) vs `first_seen_at` (when Jobx first observed the job — the

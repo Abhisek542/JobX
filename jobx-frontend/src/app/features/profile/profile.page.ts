@@ -97,6 +97,7 @@ import { Icon } from '../../shared/ui/icon';
               </div>
 
               <div class="kv"><span>Experience</span><b>{{ profile.experienceLabel() }}</b></div>
+              <div class="kv"><span>Location</span><b>{{ profile.locationLabel() }}</b></div>
               <div class="kv"><span>Last updated</span><b>{{ updatedAt() }}</b></div>
 
               <div style="display:flex;gap:10px;margin-top:16px">

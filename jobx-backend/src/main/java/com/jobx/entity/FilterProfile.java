@@ -12,10 +12,13 @@ import java.util.UUID;
 /**
  * Per-user filter profile — the input to MatchScorer.
  *
- * Rules (from verified MatchScorer.java):
- *  - keywords: OR logic, title match = 2x weight, desc-only = 1x
- *  - excludeWords: hard exclude, any match → job dropped entirely
+ * Rules (scoring v2, see MatchScorer):
+ *  - keywords: OR logic; strongest hit sets the base, extra hits a small bonus
+ *  - excludeWords: title/employment-type hit drops the job; description-only
+ *    hit is a -20 penalty
  *  - expMin/expMax: SOFT filter — out-of-range lowers score, never excludes
+ *  - countries/cities/workModes (V16): HARD location filter when set; empty
+ *    means no constraint. A job whose location is unknown passes.
  */
 @Entity
 @Table(name = "filter_profiles")
@@ -37,6 +40,18 @@ public class FilterProfile {
     @Column(name = "exclude_words", columnDefinition = "text[]")
     private List<String> excludeWords;
 
+
+    /** ISO-2 codes, e.g. ["IN"]. Empty/null = any country. */
+    @Column(name = "countries", columnDefinition = "text[]")
+    private List<String> countries;
+
+    /** Canonical city names (LocationNormalizer.canonicalCity). Empty/null = any city. Ignored for remote roles. */
+    @Column(name = "cities", columnDefinition = "text[]")
+    private List<String> cities;
+
+    /** WorkplaceType names: REMOTE / HYBRID / ONSITE. Empty/null = any. */
+    @Column(name = "work_modes", columnDefinition = "text[]")
+    private List<String> workModes;
 
     // Soft experience range — MatchScorer uses these for distance penalty
     @Column(name = "exp_min")

@@ -53,6 +53,17 @@ public class GreenhouseFetcher implements AtsFetcher {
         return AtsPlatform.GREENHOUSE;
     }
 
+
+    /** One list call carries every posting in full, so refreshing stored ones is free. */
+
+    @Override
+
+    public boolean refreshesAllStored() {
+
+        return true;
+
+    }
+
     /**
      * An unknown token is a 404, which previewBoard throws on (verified live
      * 2026-10-31, see docs/ats-api-reference.md). So an empty board is provably

@@ -53,6 +53,17 @@ public class LeverFetcher implements AtsFetcher {
         return AtsPlatform.LEVER;
     }
 
+
+    /** One list call carries every posting in full, so refreshing stored ones is free. */
+
+    @Override
+
+    public boolean refreshesAllStored() {
+
+        return true;
+
+    }
+
     /**
      * An unknown token is a 404, which previewBoard throws on (verified live
      * 2026-10-31, see docs/ats-api-reference.md). So an empty board is provably
@@ -127,6 +138,8 @@ public class LeverFetcher implements AtsFetcher {
             job.setDepartment(JobLabels.clean(categories.path("department").asText(null)));
             job.setTeam(JobLabels.clean(categories.path("team").asText(null)));
             job.setEmploymentType(JobLabels.employmentType(categories.path("commitment").asText(null)));
+            // Lever states the work mode outright; it beats reading the location string.
+            job.setWorkplaceType(JobLabels.workplaceType(node.path("workplaceType").asText(null)));
 
             job.setApplyUrl(node.path("hostedUrl").asText(""));
 

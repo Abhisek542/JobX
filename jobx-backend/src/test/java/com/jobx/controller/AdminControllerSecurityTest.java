@@ -15,6 +15,7 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -42,6 +43,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(AdminController.class)
 @Import(SecurityConfig.class)
+// ProdConfigValidator (PR 1) refuses any context without exactly one of dev/prod.
+@ActiveProfiles("dev")
 @TestPropertySource(properties = "jobx.cors.allowed-origins=http://localhost:4200")
 class AdminControllerSecurityTest {
 
@@ -53,6 +56,8 @@ class AdminControllerSecurityTest {
 
     @MockBean
     private FetchScheduler fetchScheduler;
+    @MockBean
+    private com.jobx.service.ProfileRescoreCoordinator rescoreCoordinator;
     @MockBean
     private JwtService jwtService;
     @MockBean
