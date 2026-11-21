@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Core polling loop — the engine of Jobx Discovery.
@@ -65,6 +66,12 @@ public class FetchScheduler {
      * than one instance would need a distributed lock here.
      */
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
+    /**
+     * When the last cycle ran to the end, for FetchSchedulerHealthIndicator.
+     * In memory on purpose: after a restart the indicator's grace period covers
+     * the gap until the first cycle completes.
+     */
+    private final AtomicReference<Instant> lastCompletedAt = new AtomicReference<>();
 
     public FetchScheduler(CompanyRepository companyRepository,
                           JobRepository jobRepository,
@@ -122,6 +129,19 @@ public class FetchScheduler {
      */
     @Scheduled(fixedDelayString = "${jobx.fetch.interval-ms:1800000}") // 30min default
     public void fetchAllCompanies() {
+        runCycle();
+        // Only a cycle that got to the end counts. One that died early (the
+        // company query threw, say) skips this, so a scheduler that keeps dying
+        // ages into DOWN instead of looking busy.
+        lastCompletedAt.set(Instant.now());
+    }
+
+    /** When the last fetch cycle completed, empty until the first one has. */
+    public Optional<Instant> lastCompletedAt() {
+        return Optional.ofNullable(lastCompletedAt.get());
+    }
+
+    private void runCycle() {
         List<Company> companies = companyRepository.findAllWithActiveWatchers();
 
         log.info("Fetch cycle starting — {} companies with active watchers", companies.size());

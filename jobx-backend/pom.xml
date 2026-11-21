@@ -88,6 +88,13 @@
             <artifactId>spring-boot-starter-security</artifactId>
         </dependency>
 
+        <!-- /actuator/health: Render's health check and the keep-alive pinger
+             (production-deployment.md). Only health is exposed. -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-actuator</artifactId>
+        </dependency>
+
         <!-- Request body validation (@Email, @NotBlank on auth DTOs) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

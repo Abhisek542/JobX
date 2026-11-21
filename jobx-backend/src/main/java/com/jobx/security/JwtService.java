@@ -17,10 +17,10 @@ import java.util.Date;
 @Service
 public class JwtService {
 
-    // Keep in sync with the fallback in application.yml — its only job is to
+    // Keep in sync with the fallback in application-dev.yml — its only job is to
     // let dev machines run without an env var. Outside the dev profile it is a
     // startup error, never a silent default.
-    static final String DEV_ONLY_SECRET = "dev-only-insecure-secret-change-me-please-32bytes";
+    public static final String DEV_ONLY_SECRET = "dev-only-insecure-secret-change-me-please-32bytes";
 
     private final SecretKey key;
     private final long expirationMs;

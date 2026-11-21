@@ -1,0 +1,39 @@
+# Production (Render Free + Supabase Free, production-deployment.md).
+# Activated with SPRING_PROFILES_ACTIVE=prod. Secrets never live here: the DB
+# credentials, JWT secret and CORS origins come from env vars only, and
+# ProdConfigValidator refuses to start if any of them (or anything below) is
+# wrong — see its rules R1–R10.
+server:
+  # Render injects PORT.
+  port: ${PORT:8080}
+  # Behind Render's load balancer every socket comes from the proxy; without
+  # this, RateLimitFilter's per-IP buckets collapse into one global bucket
+  # (D13). Tomcat's RemoteIpValve trusts X-Forwarded-For only from private /
+  # internal proxy addresses.
+  forward-headers-strategy: native
+
+spring:
+  datasource:
+    hikari:
+      # Supabase Free session pooler; R8 caps it at 5.
+      maximum-pool-size: 5
+
+jobx:
+  crawler:
+    render:
+      # Chromium doesn't fit in 512 MB next to the JVM (D3). Off by default here;
+      # R6 refuses JOBX_CRAWLER_RENDER=true unless jobx.guard.allow-render=true.
+      enabled: ${JOBX_CRAWLER_RENDER:false}
+
+logging:
+  level:
+    com.jobx: INFO
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
