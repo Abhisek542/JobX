@@ -83,6 +83,7 @@ public class FetchScheduler {
      * the cycle inline or hold it.
      */
     Executor manualCycleExecutor = task -> new Thread(task, "manual-fetch-cycle").start();
+    /**
      * When the last cycle ran to the end, for FetchSchedulerHealthIndicator.
      * In memory on purpose: after a restart the indicator's grace period covers
      * the gap until the first cycle completes.
@@ -191,11 +192,6 @@ public class FetchScheduler {
     /** True while a full cycle (scheduled or manual) is running. */
     public boolean isCycleRunning() {
         return cycleRunning.get();
-        runCycle();
-        // Only a cycle that got to the end counts. One that died early (the
-        // company query threw, say) skips this, so a scheduler that keeps dying
-        // ages into DOWN instead of looking busy.
-        lastCompletedAt.set(Instant.now());
     }
 
     /** When the last fetch cycle completed, empty until the first one has. */
@@ -237,6 +233,10 @@ public class FetchScheduler {
         }
 
         log.info("Fetch cycle complete");
+        // Only a cycle that got to the end counts, scheduled or manual. One that
+        // died early (the company query threw, say) skips this, so a scheduler
+        // that keeps dying ages into DOWN instead of looking busy.
+        lastCompletedAt.set(Instant.now());
     }
 
     /**
