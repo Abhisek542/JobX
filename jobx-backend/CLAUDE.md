@@ -27,9 +27,12 @@ Read this first — reflects actual verified backend progress, not design intent
   `passwordEncoder.matches()` check, and `JwtAuthenticationFilter` loads the `User` entity and
   sets it directly as the `Authentication` principal, so controllers bind it with
   `@AuthenticationPrincipal User user`). `users.role` column added (`USER`/`ADMIN`, migration
-  `V2__add_user_role.sql`) but nothing branches on it yet — provisioned early to avoid a second
-  migration later. `SecurityConfig` now locks down every route except `/auth/**`, `/dev/**`, and
-  `/error` (`/dev/**` stays open on purpose — dev-only tooling, revisit before a real deploy).
+  `V2__add_user_role.sql`), provisioned early to avoid a second migration later. **Since
+  2026-11-21 (prod deploy PR 2) it is enforced:** `/admin/**` and `/dev/**` require
+  `ROLE_ADMIN` (403 in the `ApiError` shape for a signed-in `USER`); every other route except
+  `/auth/**` and `/error` needs any signed-in user. Nothing in the app can grant `ADMIN` — the
+  first admin is promoted by SQL only (`production-deployment.md` §6). The V2 migration's own
+  comment still says role is unenforced; leave it (Flyway checksums).
   `WatchlistController`/`MatchController` no longer take `userId` as a query param — swapped for
   the real authenticated principal, closing the last item from step 4's build-order note below.
   **Gotcha hit and fixed during verification:** a `ResponseStatusException` (e.g. 409 on duplicate
@@ -103,7 +106,11 @@ file is the adopted improvement scope — read it alongside this one):
   secret) live in `application-dev.yml` only; elsewhere `JOBX_DB_URL`,
   `JOBX_DB_USERNAME`, `JOBX_DB_PASSWORD` and `JOBX_JWT_SECRET` are required and
   `JwtService` refuses a missing/default secret. `DevController` is
-  `@Profile("dev")` and `/dev/**` needs a Bearer token even in dev. `RateLimitFilter` throttles `/auth/*` per IP
+  `@Profile("dev")` and `/dev/**` needs an ADMIN Bearer token even in dev.
+  `AdminController` (every profile): `POST /admin/fetch` starts a full fetch cycle in the
+  background → 202, or 409 while one (scheduled or manual) is already running —
+  `FetchScheduler` holds a JVM-local cycle lock (`startCycleInBackground`), and a scheduled
+  tick that finds a cycle running skips. `RateLimitFilter` throttles `/auth/*` per IP
   (10/min default, `jobx.auth.rate-limit.*` props) with 429 + Retry-After.
   In-memory, single-instance. Behind a proxy, `application-prod.yml` sets
   `server.forward-headers-strategy: native` so the remote address is the client's.
@@ -1329,8 +1336,8 @@ resuming multi-ATS work.
    approach". Recruitee still out of scope.
 4. Auth (Spring Security) + multi-tenant data, before handing app to other test users.
    **Done and verified 2026-07-30** — see Implementation status above for the full
-   design (JWT access-token-only, `role` column added early, `/dev/**` intentionally
-   still permitAll).
+   design (JWT access-token-only, `role` column added early). `/dev/**` and `/admin/**`
+   require ADMIN since 2026-11-21.
 5. Angular dashboard wired to the live backend, matching the mockup, with both light
    and dark themes (see UI reference above). **Done and verified 2026-08-15** — see
    Implementation status above; `jobx-frontend/docs/uiux_plan.md` is the build plan
