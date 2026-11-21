@@ -207,6 +207,19 @@ jobx:
       max-attempts: 10     # per IP per /auth/* endpoint per window
       window-seconds: 60
 
+management:
+  # Only the health endpoint is exposed, in every profile; its details stay
+  # hidden (application-dev.yml shows them locally). Anonymous GET
+  # /actuator/health is what Render's health check and the keep-alive pinger
+  # call. ProdConfigValidator (R10) refuses anything wider in prod.
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
 logging:
   level:
     com.jobx: DEBUG

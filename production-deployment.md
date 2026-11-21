@@ -1,0 +1,222 @@
+# Production deployment — plan
+
+Status: **planned, not started** (agreed 2026-11-21 in a grilling session).
+Scope: take Jobx from local-only to a public beta on Vercel + Render + Supabase,
+with profile-based configuration that refuses to start when misconfigured.
+
+No code has been written for this yet. Each section under "Implementation"
+is one PR; they are ordered so every merge leaves `main` deployable.
+
+---
+
+## 1. Decisions
+
+| # | Decision | Why |
+|---|----------|-----|
+| D1 | **Frontend on Vercel** (`jobx.vercel.app`) | Angular builds to static files; Vercel's CDN is free and fast. |
+| D2 | **Backend on Render Free** (`jobx-api.onrender.com`), Docker image from `mcr.microsoft.com/playwright/java` | Vercel can't host it: long-running schedulers, Flyway at boot, Chromium, Java. |
+| D3 | **Chromium rendering off in prod** (`JOBX_CRAWLER_RENDER=false`) | Free = 512 MB total; JVM + one Chromium lane (100–200 MB) would OOM. No featured company (V12/V14) is `CUSTOM`/`RENDER`, so nothing is lost. Flip back on a bigger tier. |
+| D4 | **Database on Supabase Free**, via the **session pooler** (IPv4, port 5432), **Hikari pool = 5** | Supabase's direct connection is IPv6-only; Render has no outbound IPv6. Transaction pooler breaks prepared statements and Flyway locking. |
+| D5 | **Render and Supabase both in Singapore** | Every query is a round trip; same region ≈ 1–2 ms vs 60–250 ms cross-region. Neither host has India; Singapore is the closest common region to users. |
+| D6 | **Empty prod database** | Flyway V1–V15 builds the schema and seeds the featured catalog. No local test users or stale jobs carried over. |
+| D7 | **Keep-alive pinger in GitHub Actions** every 10 min | Render Free sleeps after 15 min idle, which would stop the scheduler. 750 free hours ≥ 744 h/month for one service. Scheduler traffic also stops Supabase Free's 7-day pause. |
+| D8 | **Exactly two profiles: `dev`, `prod`** | No staging on free tiers (second Render service would blow the hour budget). Anything else refuses to start. |
+| D9 | **Prod startup validation: 10 rules** (§3), checked before Flyway/Hikari touch the DB | A bad env var fails a deploy in ~1 s with one message listing all problems; Render keeps the old version serving. |
+| D10 | **`/admin/**` requires `ADMIN`**; one endpoint `POST /admin/fetch`. `/dev/**` also requires `ADMIN` (still dev-only). First admin is promoted by **SQL only**. | Nothing in the app can grant admin — no bootstrap secret, no setting. |
+| D11 | **Default subdomains; Vercel previews blocked by CORS** | Previews have per-push URLs and rule 5 forbids wildcards. Previews still build (catches build breaks). |
+| D12 | **Manual deploys** via a `workflow_dispatch` "Deploy to prod" workflow, gated by CI and a **required reviewer** on the `production` GitHub environment | Merging to `main` ≠ shipping. Backend deploys first and must be `live` before the frontend goes out. Picking an older SHA is the rollback. |
+| D13 | **Proxy-aware client IP in prod** (`server.forward-headers-strategy: native`) | Behind Render's load balancer every request has the same `getRemoteAddr()`, so `RateLimitFilter` would make one global bucket — 10 logins/min for the whole site, and a trivial lockout for everyone. |
+| D14 | **Scheduler staleness in `/actuator/health`** | A stalled scheduler with a live HTTP server is the silent failure mode. DOWN → pinger fails → GitHub emails you; Render restarts on sustained DOWN. |
+| D15 | **Supabase Data API disabled** (dashboard toggle, setup runbook) | Supabase exposes every `public` table over REST with the public anon key; with RLS off, `users` (emails + bcrypt hashes) would be readable by anyone. Jobx never uses that API. |
+| D16 | **Open registration** | Fetch cost scales with the featured list, not users (fetches are per company). Existing limits: 10 auth attempts/min/IP, 50 watches/account, curated catalog. |
+
+### Accepted risks (deferred to the next phase)
+
+- **No backups.** Supabase Free has none you can restore. Lost-forever data: `users`, `watched_companies`, `filter_profiles`, match statuses. Jobs/catalog are rebuildable. Fix: Supabase Pro, when real users arrive.
+- **No RLS defense in depth.** Next phase: V16 migration enabling RLS (no policies) on every table, plus an 11th prod startup rule refusing to boot if any `public` table has RLS off. Until then D15 (Data API off) is the only lock on Supabase's REST door.
+- **No staging environment.**
+- **Cold starts** (~30–60 s) on every deploy/restart; GitHub may delay scheduled pings under load.
+- **GitHub disables scheduled workflows after 60 days with no repo activity** — the pinger would stop silently. Any commit re-enables it.
+
+---
+
+## 2. Target architecture
+
+```
+Browser ──HTTPS──▶ Vercel CDN  (jobx.vercel.app, static Angular build)
+   │
+   └──HTTPS (CORS: only https://jobx.vercel.app)──▶ Render, Singapore
+                                                    (jobx-api.onrender.com)
+                                                    Spring Boot, profile=prod
+                                                    schedulers, no Chromium
+                                                        │ JDBC, sslmode=require
+                                                        ▼
+                                          Supabase session pooler, Singapore
+                                          aws-0-ap-southeast-1.pooler.supabase.com:5432
+                                          Data API: OFF
+
+GitHub Actions: ci.yml (PR + main) · keepalive.yml (*/10) · deploy.yml (manual, approved)
+```
+
+---
+
+## 3. Prod startup validation rules
+
+Run by an `EnvironmentPostProcessor` (registered in `META-INF/spring.factories`),
+so they fire **before** the DataSource, Flyway or any bean exists. All rules are
+evaluated, then one `IllegalStateException` lists every failure. Logging isn't
+initialised yet at that point, so the message goes in the exception (Spring
+prints it as the startup failure).
+
+| # | Rule | Property / env |
+|---|------|----------------|
+| R1 | Exactly one active profile, and it is `dev` or `prod` (runs in every environment, not only prod) | `SPRING_PROFILES_ACTIVE` |
+| R2 | DB URL starts `jdbc:postgresql://`, host isn't `localhost`/`127.0.0.1`, and contains `sslmode=require` | `JOBX_DB_URL` |
+| R3 | DB username and password non-blank; password ≠ `jobx` | `JOBX_DB_USERNAME`, `JOBX_DB_PASSWORD` |
+| R4 | JWT secret ≥ 32 bytes, ≠ `JwtService.DEV_ONLY_SECRET`, not a placeholder (`changeme`, `secret`, `your-secret`…, case-insensitive substring) | `JOBX_JWT_SECRET` |
+| R5 | CORS list non-empty; every entry `https://`; no `*`; no `localhost`/`127.0.0.1` | `JOBX_CORS_ORIGINS` |
+| R6 | `jobx.crawler.render.enabled=false` (a future bigger tier lifts this with an explicit override property, e.g. `jobx.guard.allow-render=true`) | `JOBX_CRAWLER_RENDER` |
+| R7 | `jobx.catalog.curated=true` during the beta | `JOBX_CATALOG_CURATED` |
+| R8 | `spring.datasource.hikari.maximum-pool-size ≤ 5` | — |
+| R9 | `logging.level.com.jobx` is `INFO`, `WARN`, `ERROR` or `OFF` | — |
+| R10 | `management.endpoints.web.exposure.include` is exactly `health`; `management.endpoint.health.show-details` is `never` | — |
+
+In **dev**: only R1 plus `@Validated` shape checks on `@ConfigurationProperties`
+(positive timeouts, non-empty lists, etc.). Local fallbacks in
+`application-dev.yml` stay as they are.
+
+The existing `JwtService` check (blank/dev secret outside `dev`) stays as a
+second net.
+
+---
+
+## 4. Implementation (PR by PR)
+
+### PR 1 — `prod` profile + startup validation
+
+Backend only. After merge nothing deploys (deploys are manual), and local dev is unchanged.
+
+1. **`application-prod.yml`** (new):
+   - `server.port: ${PORT:8080}` (Render injects `PORT`)
+   - `server.forward-headers-strategy: native` (D13)
+   - `spring.datasource.hikari.maximum-pool-size: 5`
+   - `jobx.crawler.render.enabled: false`
+   - `logging.level.com.jobx: INFO`
+   - `management.endpoints.web.exposure.include: health`, `management.endpoint.health.show-details: never`
+2. **`pom.xml`**: add `spring-boot-starter-actuator`.
+3. **`application.yml`**: actuator off by default for non-prod beyond health (keep dev usable).
+4. **`SecurityConfig`**: permit `GET /actuator/health` anonymously.
+5. **`ProdConfigValidator`** (`EnvironmentPostProcessor`) implementing R1–R10; register in `META-INF/spring.factories`.
+6. **`@Validated` on existing config-binding classes** for shape checks (where `@Value` is used today, convert the hot spots — JWT, CORS, catalog — to `@ConfigurationProperties` only if it stays small; otherwise leave to the post-processor).
+7. **`FetchSchedulerHealthIndicator`**: `DOWN` if the last *completed* fetch cycle is older than `2.5 × jobx.fetch.interval-ms` (≈75 min); `UP` during a startup grace period of the same length. Needs `FetchScheduler` to record an in-memory `lastCompletedAt` (`AtomicReference<Instant>`), set in a `finally` only when the cycle finished.
+8. **Tests** (there are no `@SpringBootTest`s today; keep it that way): unit tests for each rule against a `MockEnvironment` — one passing prod env, one failing case per rule, and "all failures reported together". Unit test for the health indicator with a fixed `Clock`.
+
+Verify: `./mvnw verify`; run locally with `SPRING_PROFILES_ACTIVE=prod` and a deliberately bad env → one clear failure listing every broken rule; no profile → refuses; `dev,prod` → refuses.
+
+### PR 2 — admin slice
+
+1. **`SecurityConfig`**: `.requestMatchers("/admin/**", "/dev/**").hasRole("ADMIN")` before `anyRequest().authenticated()`. 403 body in the `ApiError` shape (add an `accessDeniedHandler` next to the existing entry point).
+2. **`AdminController`** (`/admin`, no profile restriction): `POST /admin/fetch` → `fetchScheduler.fetchAllCompanies()`. Run it async (or reject with 409 if a cycle is already running) so the request doesn't hold the caller for a full cycle and two cycles can't overlap.
+3. `DevController` unchanged apart from now needing `ADMIN`.
+4. Update the V2 migration comment's claim ("Role isn't enforced by any endpoint yet") in docs/CLAUDE.md — **not** the migration file itself (Flyway checksums).
+5. Tests: `USER` → 403 on `/admin/fetch`; `ADMIN` → 202; anonymous → 401.
+
+### PR 3 — Docker image
+
+1. **`jobx-backend/Dockerfile`**, multi-stage:
+   - build: `eclipse-temurin:17-jdk` (or `maven:3.9-eclipse-temurin-17`), `./mvnw -B -DskipTests package`
+   - run: `mcr.microsoft.com/playwright/java:v1.63.0-noble` (match the `playwright` version in `pom.xml`; bump both together)
+   - `ENV SPRING_PROFILES_ACTIVE=prod`
+   - `JAVA_TOOL_OPTIONS="-Xmx300m -Xss512k -XX:MaxMetaspaceSize=128m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError"`
+   - non-root user; `EXPOSE 8080`; `ENTRYPOINT ["java","-jar","/app/app.jar"]`
+2. **`.dockerignore`** (`target/`, `.idea/`, `*.iml`, docs, mockups).
+3. Verify locally: `docker build`, then `docker run` with prod env vars against a local Postgres using `sslmode=disable` → R2 must reject it (proves the guard); then with a throwaway Supabase connection string → boots, `/actuator/health` = UP, `docker stats` memory stays under ~450 MB through one fetch cycle.
+
+### PR 4 — frontend config
+
+1. **`src/environments/environment.ts`** (`apiBase: 'http://localhost:8080'`) and **`environment.prod.ts`** (`apiBase: 'https://jobx-api.onrender.com'`).
+2. **`angular.json`** production config: `fileReplacements` swapping the two.
+3. **`core/api/api-base.ts`**: factory returns `environment.apiBase`.
+4. **`core/interceptors/error-mapping.ts`**: the "can't reach … localhost:8080" message names the configured API base instead; update `error-mapping.spec.ts`.
+5. **`jobx-frontend/vercel.json`**: SPA fallback — `{"rewrites":[{"source":"/(.*)","destination":"/index.html"}]}` (static files are served before rewrites apply).
+6. Verify: `ng test`; `ng build --configuration production` and grep the bundle for `jobx-api.onrender.com` and absence of `localhost:8080`.
+
+### PR 5 — GitHub Actions
+
+There is no `.github/` yet.
+
+1. **`.github/workflows/ci.yml`** — on `pull_request` and `push` to `main`:
+   - `backend`: `actions/setup-java@v4` (temurin 17, maven cache), `cd jobx-backend && ./mvnw -B verify`. Tests need no DB.
+   - `frontend`: `actions/setup-node@v4` (node version from `packageManager`/LTS, npm cache), `npm ci`, `npx ng test --watch=false`, `npx ng build --configuration production`.
+   - Docker build check (`docker build jobx-backend`, no push) so a broken Dockerfile fails CI, not a deploy.
+2. **`.github/workflows/keepalive.yml`** — `schedule: '*/10 * * * *'` + `workflow_dispatch`:
+   `curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 https://jobx-api.onrender.com/actuator/health`.
+   Failure → GitHub's default failed-workflow email (D14).
+3. **`.github/workflows/deploy.yml`** — `workflow_dispatch` with input `sha` (default: `main` HEAD); `environment: production` (required reviewer); `concurrency: { group: prod-deploy, cancel-in-progress: false }`:
+   1. **Gate**: resolve SHA; GitHub API → the `ci.yml` run for that SHA must be `success`, else stop.
+   2. **Backend**: `POST https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys` with `{"commitId":"<sha>"}`; poll `GET …/deploys/{id}` until `live` (continue) or `build_failed`/`update_failed`/`canceled` (stop; Render keeps the old version). Timeout 15 min.
+   3. **Frontend**: checkout SHA; `vercel pull --yes --environment=production`, `vercel build --prod`, `vercel deploy --prebuilt --prod` (working dir `jobx-frontend`).
+   4. **Smoke**: health = `UP`; `https://jobx.vercel.app/` → 200; `curl -X OPTIONS` preflight to the API with `Origin: https://jobx.vercel.app` and `Access-Control-Request-Method: GET` → `Access-Control-Allow-Origin` echoes it.
+   - Secrets (in the `production` environment): `RENDER_API_KEY`, `RENDER_SERVICE_ID`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. App secrets (DB, JWT) live **only** in Render.
+4. **Branch protection on `main`**: require `ci.yml` checks to pass before merging.
+
+---
+
+## 5. Setup runbook (one time, after PRs 1–5 are merged)
+
+### Supabase
+1. New project, region **Southeast Asia (Singapore)**, strong DB password (password manager).
+2. **Settings → API → Data API → disable.** (D15 — do not skip.)
+3. Connect → **Session pooler** → copy host and user (`postgres.<project-ref>`).
+   `JOBX_DB_URL=jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require`
+
+### Render
+1. New **Web Service** from the GitHub repo, region **Singapore**, plan **Free**, runtime **Docker**, root dir `jobx-backend`.
+2. **Auto-Deploy: off.** Health check path: `/actuator/health`.
+3. Environment:
+   | Var | Value |
+   |-----|-------|
+   | `SPRING_PROFILES_ACTIVE` | `prod` (also set in the Dockerfile; explicit here too) |
+   | `JOBX_DB_URL` | from Supabase step 3 |
+   | `JOBX_DB_USERNAME` | `postgres.<project-ref>` |
+   | `JOBX_DB_PASSWORD` | Supabase DB password |
+   | `JOBX_JWT_SECRET` | `openssl rand -base64 48` |
+   | `JOBX_CORS_ORIGINS` | `https://jobx.vercel.app` |
+   | `JOBX_CRAWLER_RENDER` | `false` |
+   | `JOBX_CATALOG_CURATED` | `true` |
+4. Create an API key (Account settings) → GitHub secret `RENDER_API_KEY`; service id (`srv-…`) → `RENDER_SERVICE_ID`.
+
+### Vercel
+1. Import the repo; root directory `jobx-frontend`; framework Angular; output `dist/jobx-frontend/browser` (confirm against the actual build output).
+2. Settings → Git → turn off **automatic production deployments** for `main` (previews may stay on).
+3. Claim the project name so the domain is `jobx.vercel.app` (if taken, pick another and update `environment.prod.ts`, `JOBX_CORS_ORIGINS`, and `deploy.yml` smoke URLs together).
+4. Token → `VERCEL_TOKEN`; `.vercel/project.json` (from `vercel link`) → `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+
+### GitHub
+1. Environment `production`: add yourself as **required reviewer**; add the five secrets.
+2. Branch protection on `main` (PR 5, step 4).
+
+---
+
+## 6. First deploy checklist
+
+1. Actions → **Deploy to prod** → run on `main` → approve.
+2. Render logs: Flyway applies V1–V15; no validator failure; scheduler starts.
+3. `curl https://jobx-api.onrender.com/actuator/health` → `{"status":"UP"}` (and nothing else).
+4. Open `https://jobx.vercel.app`, register your account.
+5. **Promote yourself** in Supabase SQL editor:
+   `UPDATE users SET role = 'ADMIN' WHERE email = '<your email>';` — then log out and back in.
+6. `POST /admin/fetch` with your token → jobs appear without waiting 30 min.
+7. **Verify client IP (D13)**: make a request and compare the IP Spring sees (temporary log line or the rate-limit WARN) with your real public IP. If it's a Render/Cloudflare edge IP instead, extend `server.tomcat.remoteip.internal-proxies` with Render's documented ranges and redeploy.
+8. Check `https://<project-ref>.supabase.co/rest/v1/users` with the anon key → must **not** return data (D15).
+9. Confirm a Vercel preview URL gets a CORS error against the prod API (D11).
+10. Watch memory in Render metrics over a few fetch cycles; expect well under 512 MB.
+11. Wait one keepalive interval; confirm the workflow ran green.
+
+## 7. Next phase (not in this plan)
+
+- RLS on all tables (V16) + startup rule R11.
+- Supabase Pro for backups (or nightly encrypted `pg_dump`).
+- Bigger Render tier → re-enable Chromium (lift R6), raise heap.
+- Custom domain (`environment.prod.ts`, `JOBX_CORS_ORIGINS`, deploy smoke URLs).
+- Staging environment.

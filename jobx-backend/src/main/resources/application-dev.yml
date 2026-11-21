@@ -13,3 +13,9 @@ jobx:
     # Keep in sync with JwtService.DEV_ONLY_SECRET, which refuses this value
     # outside the 'dev' profile.
     secret: ${JOBX_JWT_SECRET:dev-only-insecure-secret-change-me-please-32bytes}
+
+management:
+  endpoint:
+    health:
+      # Local only: see which component (db, fetchScheduler, …) is DOWN.
+      show-details: always

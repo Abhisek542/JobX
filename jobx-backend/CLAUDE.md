@@ -112,8 +112,8 @@ file is the adopted improvement scope — read it alongside this one):
   `FetchScheduler` holds a JVM-local cycle lock (`startCycleInBackground`), and a scheduled
   tick that finds a cycle running skips. `RateLimitFilter` throttles `/auth/*` per IP
   (10/min default, `jobx.auth.rate-limit.*` props) with 429 + Retry-After.
-  In-memory, single-instance; X-Forwarded-For handling is a TODO if deployed
-  behind a proxy.
+  In-memory, single-instance. Behind a proxy, `application-prod.yml` sets
+  `server.forward-headers-strategy: native` so the remote address is the client's.
 
 **Manual "Check now" backend done 2026-08-02** (first P1 item pulled forward, per user
 request): `POST /watchlist/{id}/fetch` — same fetch/dedup/scoring flow as the
@@ -774,6 +774,18 @@ Resolution table). Rules this adds:
 - Live-verified on a scratch DB: V15 (then numbered V14) applies, no-profile jar refuses to start,
   `/dev/fetch` 401 anonymous, 413/400 bounds, logout → old token 401 while a
   same-second fresh login works. Tests 758 → 775.
+
+**Prod profile + startup validation (deployment PR 1, 2026-11-21).** Plan:
+`production-deployment.md` (repo root). Exactly two profiles, `dev` and `prod`.
+`config/ProdConfigValidator` is an `EnvironmentPostProcessor` (registered in
+`META-INF/spring.factories`) that runs before the DataSource/Flyway and throws one
+`IllegalStateException` listing every broken rule: R1 (one profile, dev|prod) everywhere;
+R2–R10 (DB URL/creds, JWT secret, https-only CORS, no Chromium, curated catalog, pool ≤ 5,
+quiet logging, health-only actuator) in prod only. `application-prod.yml` holds the prod
+non-secret settings. Actuator exposes only `/actuator/health` (anonymous GET); it includes
+`FetchSchedulerHealthIndicator`, DOWN when the last completed cycle is older than
+2.5 × `jobx.fetch.interval-ms` (startup grace of the same length). A new prod rule goes in
+`ProdConfigValidator.check` with a test in `ProdConfigValidatorTest`.
 
 **CURRENT FOCUS (2026-09-06): nothing is mid-flight.** Add-company resolution is
 done and live-verified (above), as are the feed-reload fix, the six-day job TTL
