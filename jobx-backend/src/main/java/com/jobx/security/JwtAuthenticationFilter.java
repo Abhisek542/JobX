@@ -30,7 +30,9 @@ import java.util.UUID;
  *
  * A missing/invalid/expired token just leaves the SecurityContext empty —
  * authorizeHttpRequests + the entry point turn that into a 401 for protected
- * routes, and /auth/** and /dev/** stay reachable either way.
+ * routes; /auth/** stays reachable either way. The ROLE_ authority is
+ * re-read from users.role on every request, so promoting or demoting an
+ * admin takes effect on their next request without a new token.
  */
 @Component
 @RequiredArgsConstructor

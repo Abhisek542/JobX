@@ -26,6 +26,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Core polling loop — the engine of Jobx Discovery.
@@ -65,6 +67,21 @@ public class FetchScheduler {
      * than one instance would need a distributed lock here.
      */
     private final Set<UUID> inFlight = ConcurrentHashMap.newKeySet();
+    /**
+     * The cycle-level lock: at most one full cycle at a time, whether it was
+     * started by the timer or by POST /admin/fetch. Same JVM-local reasoning as
+     * inFlight above. Without it an admin trigger landing mid-cycle would walk
+     * every board a second time, each one bouncing off inFlight as "already
+     * being fetched" or — worse — re-fetching boards the first cycle had just
+     * finished.
+     */
+    private final AtomicBoolean cycleRunning = new AtomicBoolean();
+    /**
+     * Where a manually started cycle runs. A fresh thread per cycle is fine
+     * because cycleRunning caps it at one. Package-private so tests can run
+     * the cycle inline or hold it.
+     */
+    Executor manualCycleExecutor = task -> new Thread(task, "manual-fetch-cycle").start();
 
     public FetchScheduler(CompanyRepository companyRepository,
                           JobRepository jobRepository,
@@ -122,6 +139,55 @@ public class FetchScheduler {
      */
     @Scheduled(fixedDelayString = "${jobx.fetch.interval-ms:1800000}") // 30min default
     public void fetchAllCompanies() {
+        if (!cycleRunning.compareAndSet(false, true)) {
+            log.info("Fetch cycle already running — skipping this one");
+            return;
+        }
+        try {
+            runCycle();
+        } finally {
+            cycleRunning.set(false);
+        }
+    }
+
+    /**
+     * Start a full cycle in the background, for POST /admin/fetch: the caller
+     * gets an answer now instead of waiting out every board.
+     *
+     * The lock is taken HERE, on the caller's thread, so the answer is honest —
+     * true means a cycle really is starting, false means one (scheduled or
+     * manual) is already running and nothing was started.
+     */
+    public boolean startCycleInBackground() {
+        if (!cycleRunning.compareAndSet(false, true)) {
+            return false;
+        }
+        try {
+            manualCycleExecutor.execute(() -> {
+                try {
+                    runCycle();
+                } catch (Exception e) {
+                    // Nobody is waiting on this thread, so log it or lose it.
+                    log.error("Manual fetch cycle failed", e);
+                } finally {
+                    cycleRunning.set(false);
+                }
+            });
+        } catch (RuntimeException | Error e) {
+            // The task never started, so its finally never will either.
+            cycleRunning.set(false);
+            throw e;
+        }
+        log.info("Manual fetch cycle started");
+        return true;
+    }
+
+    /** True while a full cycle (scheduled or manual) is running. */
+    public boolean isCycleRunning() {
+        return cycleRunning.get();
+    }
+
+    private void runCycle() {
         List<Company> companies = companyRepository.findAllWithActiveWatchers();
 
         log.info("Fetch cycle starting — {} companies with active watchers", companies.size());

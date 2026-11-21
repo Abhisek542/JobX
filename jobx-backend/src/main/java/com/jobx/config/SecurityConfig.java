@@ -72,10 +72,14 @@ public class SecurityConfig {
         // before the forward happens, but keep the net.)
         //
         // /dev/** is deliberately NOT here (security audit #1): DevController
-        // only exists under the 'dev' profile, and even there triggering a full
-        // fetch cycle needs a valid token, so a server accidentally started as
-        // 'dev' still can't be driven by anonymous callers.
+        // only exists under the 'dev' profile, and even there it needs an
+        // ADMIN token (below), so a server accidentally started as 'dev' still
+        // can't be driven by anonymous callers or ordinary users.
         String[] open = {"/auth/**", "/error"};
+        // Operator routes. ROLE_ADMIN comes from users.role (JwtAuthenticationFilter
+        // re-reads it on every request), and nothing in the app can set that
+        // column — the first admin is promoted by SQL only.
+        String[] adminOnly = {"/admin/**", "/dev/**"};
 
         http
                 .csrf(AbstractHttpConfigurer::disable)
@@ -87,6 +91,7 @@ public class SecurityConfig {
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(open).permitAll()
+                        .requestMatchers(adminOnly).hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .exceptionHandling(exceptions -> exceptions
@@ -96,6 +101,15 @@ public class SecurityConfig {
                             // Same shape as ApiError — keep in sync with GlobalExceptionHandler
                             response.getWriter().write(
                                     "{\"status\":401,\"code\":\"unauthorized\",\"detail\":\"authentication required\"}");
+                        })
+                        // Signed in, but not allowed (a USER on /admin/**). Same
+                        // ApiError shape; the slug is the status name, the rule
+                        // GlobalExceptionHandler uses for every other status.
+                        .accessDeniedHandler((request, response, ex) -> {
+                            response.setStatus(403);
+                            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                            response.getWriter().write(
+                                    "{\"status\":403,\"code\":\"forbidden\",\"detail\":\"admin role required\"}");
                         })
                 )
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
