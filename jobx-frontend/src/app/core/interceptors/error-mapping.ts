@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { ApiError, AppError } from '../models/api-error.model';
 
 /**
@@ -12,7 +13,7 @@ export function toAppError(response: HttpErrorResponse): AppError {
     return new AppError(
       0,
       'network_unreachable',
-      "Can't reach the Jobx backend. Check that it's running on localhost:8080.",
+      `Can't reach the Jobx backend at ${environment.apiBase}. Check your connection and try again.`,
     );
   }
 
