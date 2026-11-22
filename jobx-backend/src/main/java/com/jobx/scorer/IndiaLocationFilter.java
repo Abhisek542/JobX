@@ -26,7 +26,7 @@ import com.jobx.entity.Job;
 public final class IndiaLocationFilter {
 
     /** Version of the rules + vocabulary. Stored on every NON_INDIA tombstone. */
-    public static final int CLASSIFIER_VERSION = 1;
+    public static final int CLASSIFIER_VERSION = 2;
 
     public enum Verdict {
         /** At least one location is in India. */

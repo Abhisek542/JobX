@@ -1,5 +1,6 @@
 package com.jobx.fetcher.gusto;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
@@ -150,6 +151,7 @@ class GustoFetcherTest {
         assertFalse(job.getDescription().contains("<p>"));
         assertEquals(Instant.parse("2026-05-14T20:01:59Z"), job.getPlatformPostedAt());
         assertEquals("Round Rock, TX, US", job.getLocation());
+        assertEquals(new CountryHints(java.util.List.of("US"), true), job.getCountryHints());
         assertTrue(job.getRawJson().contains("\"JobPosting\""));
     }
 

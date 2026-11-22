@@ -2,6 +2,7 @@ package com.jobx.fetcher.amazon;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobx.scorer.CountryHints;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
 import com.jobx.enums.AtsPlatform;
@@ -205,6 +206,7 @@ public class AmazonFetcher implements AtsFetcher {
             location = node.path("location").asText("").trim();
         }
         job.setLocation(location.isEmpty() ? null : location);
+        job.setCountryHints(CountryHints.single(node.path("country_code").asText(null)));
 
         String description = joinSections(
                 section(null, node.path("description").asText("")),

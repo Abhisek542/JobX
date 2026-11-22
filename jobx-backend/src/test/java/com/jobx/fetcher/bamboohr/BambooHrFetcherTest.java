@@ -1,5 +1,6 @@
 package com.jobx.fetcher.bamboohr;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
@@ -63,6 +64,7 @@ class BambooHrFetcherTest {
         assertEquals("Backend Software Engineer (API-focused)", first.getTitle());
         assertEquals("https://offdutymanagement.bamboohr.com/careers/103", first.getApplyUrl());
         assertEquals("Katy, Texas", first.getLocation());
+        assertEquals(CountryHints.NONE, first.getCountryHints());
         // The list has neither — both come from the detail call.
         assertNull(first.getDescription());
         assertNull(first.getPlatformPostedAt());
@@ -72,6 +74,7 @@ class BambooHrFetcherTest {
     void fallsBackToAtsLocationWhenLocationIsEmpty() throws Exception {
         // Job 111 has location {city:null, state:null} and the real place in atsLocation.
         assertEquals("Charlotte, North Carolina, United States", listOnly().get(1).getLocation());
+        assertEquals(new CountryHints(java.util.List.of("US"), true), listOnly().get(1).getCountryHints());
     }
 
     @Test
@@ -86,6 +89,7 @@ class BambooHrFetcherTest {
         // datePosted "2026-07-16" is date-only → midnight UTC
         assertEquals(Instant.parse("2026-07-16T00:00:00Z"), job.getPlatformPostedAt());
         assertEquals("Katy, Texas", job.getLocation());
+        assertEquals(new CountryHints(java.util.List.of("US"), true), job.getCountryHints());
         assertEquals("https://offdutymanagement.bamboohr.com/careers/103", job.getApplyUrl());
         // Only the posting is kept, not the application form.
         assertFalse(job.getRawJson().contains("formFields"));

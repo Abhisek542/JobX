@@ -2,6 +2,7 @@ package com.jobx.fetcher.bamboohr;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobx.scorer.CountryHints;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
 import com.jobx.enums.AtsPlatform;
@@ -161,6 +162,7 @@ public class BambooHrFetcher implements AtsFetcher {
             job.setTitle(node.path("jobOpeningName").asText("").trim());
             job.setApplyUrl(baseUrl(sub) + "/careers/" + id);
             job.setLocation(location(node));
+            job.setCountryHints(CountryHints.single(node.path("atsLocation").path("country").asText(null)));
             // Display only, both on the list row. employmentType is usually
             // null; employmentStatusLabel ("Full-Time") is the one boards fill.
             job.setDepartment(JobLabels.clean(node.path("departmentLabel").asText(null)));
@@ -254,6 +256,12 @@ public class BambooHrFetcher implements AtsFetcher {
         String location = location(opening);
         if (location != null) {
             job.setLocation(location);
+        }
+        // One location per opening: the detail's postal address, else the ATS location.
+        String country = opening.path("location").path("addressCountry").asText("");
+        if (country.isBlank()) country = opening.path("atsLocation").path("country").asText("");
+        if (!country.isBlank()) {
+            job.setCountryHints(CountryHints.single(country));
         }
 
         // "2026-07-16" — date-only, stored as midnight UTC.

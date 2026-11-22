@@ -1,5 +1,6 @@
 package com.jobx.fetcher.workable;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Job;
 import com.jobx.entity.Company;
@@ -55,6 +56,7 @@ class WorkableFetcherTest {
         assertEquals("01B0CB39DD", job.getExternalId());
         assertEquals("Admission Counsellor", job.getTitle());
         assertEquals("Bengaluru, India", job.getLocation());
+        assertEquals(new CountryHints(java.util.List.of("IN"), true), job.getCountryHints());
         // published_on is date-only → midnight UTC
         assertEquals(Instant.parse("2026-06-27T00:00:00Z"), job.getPlatformPostedAt());
         // List endpoint has no description at all — that comes from the detail call

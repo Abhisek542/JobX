@@ -1,5 +1,6 @@
 package com.jobx.fetcher.jobvite;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
@@ -122,6 +123,7 @@ class JobviteFetcherTest {
         assertEquals("2026-07-14", posted.toString());
         assertEquals(Instant.parse("2026-07-14T00:00:00Z"), job.getPlatformPostedAt());
         assertEquals("Mountain View, California", job.getLocation());
+        assertEquals(new CountryHints(java.util.List.of("US"), true), job.getCountryHints());
         assertTrue(job.getRawJson().contains("\"identifier\":\"oNyuAfw9\""));
     }
 

@@ -2,6 +2,7 @@ package com.jobx.entity;
 
 import com.jobx.enums.AtsPlatform;
 import com.jobx.enums.WorkplaceType;
+import com.jobx.scorer.CountryHints;
 import com.jobx.scorer.LocationNormalizer;
 import jakarta.persistence.*;
 import lombok.Getter;
@@ -142,6 +143,14 @@ public class Job {
     @Column(name = "last_checked_at")
     private Instant lastCheckedAt;
 
+    /**
+     * Countries the ATS states in a structured field (PR B of the India
+     * filter). Set by the fetcher before applyNormalizedLocation, which folds
+     * them into countryCodes; never persisted.
+     */
+    @Transient
+    private CountryHints countryHints = CountryHints.NONE;
+
     @Column(name = "last_changed_at")
     private Instant lastChangedAt;
 
@@ -150,7 +159,7 @@ public class Job {
      * Called once per fetched posting, before the fingerprint is taken.
      */
     public void applyNormalizedLocation() {
-        LocationNormalizer.Normalized n = LocationNormalizer.normalize(location, workplaceType);
+        LocationNormalizer.Normalized n = LocationNormalizer.normalize(location, workplaceType, countryHints);
         countryCodes = n.countryCodes();
         cities = n.cities();
         workplaceType = n.workplaceType();

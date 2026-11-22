@@ -2,6 +2,7 @@ package com.jobx.fetcher.smartrecruiters;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobx.scorer.CountryHints;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
 import com.jobx.enums.AtsPlatform;
@@ -315,6 +316,7 @@ public class SmartRecruitersFetcher implements AtsFetcher {
         if (!resolved.isBlank()) {
             job.setLocation(resolved);
         }
+        job.setCountryHints(CountryHints.single(location.path("country").asText(null)));
 
         // Display only. The list item already carries both. department is
         // often an empty object (PhonePe), which leaves the field null.
