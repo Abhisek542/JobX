@@ -308,6 +308,9 @@ public class JobviteFetcher implements AtsFetcher {
             if (location != null) {
                 // Better than the list's "2 Locations" placeholder for multi-site jobs.
                 job.setLocation(location);
+                job.setCountryHints(JsonLd.countryHints(posting));
+            } else {
+                job.setCountryHints(JsonLd.countryHints(posting).partial());
             }
 
             // "2026-07-14" — date-only, stored as midnight UTC. Tolerate a full

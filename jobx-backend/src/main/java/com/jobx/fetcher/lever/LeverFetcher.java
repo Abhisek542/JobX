@@ -2,6 +2,7 @@ package com.jobx.fetcher.lever;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobx.scorer.CountryHints;
 import com.jobx.entity.Job;
 import com.jobx.entity.Company;
 import com.jobx.enums.AtsPlatform;
@@ -134,6 +135,10 @@ public class LeverFetcher implements AtsFetcher {
             if (!location.isBlank()) {
                 job.setLocation(location.trim());
             }
+            // `country` is the primary location's; it covers the whole posting
+            // only when allLocations has at most one entry.
+            CountryHints hints = CountryHints.single(node.path("country").asText(null));
+            job.setCountryHints(categories.path("allLocations").size() > 1 ? hints.partial() : hints);
             // Display only. Many boards set team but not department (FamPay).
             job.setDepartment(JobLabels.clean(categories.path("department").asText(null)));
             job.setTeam(JobLabels.clean(categories.path("team").asText(null)));

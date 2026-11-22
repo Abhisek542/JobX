@@ -2,6 +2,7 @@ package com.jobx.fetcher.ashby;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobx.scorer.CountryHints;
 import com.jobx.entity.Job;
 import com.jobx.entity.Company;
 import com.jobx.enums.AtsPlatform;
@@ -140,6 +141,14 @@ public class AshbyFetcher implements AtsFetcher {
             if (!location.isBlank()) {
                 job.setLocation(location.trim());
             }
+
+            // Structured countries: the primary address plus one per secondary location.
+            List<String> countries = new java.util.ArrayList<>();
+            countries.add(node.path("address").path("postalAddress").path("addressCountry").asText(""));
+            for (JsonNode secondary : node.path("secondaryLocations")) {
+                countries.add(secondary.path("address").path("postalAddress").path("addressCountry").asText(""));
+            }
+            job.setCountryHints(CountryHints.of(countries, true));
 
             // Ashby states the work mode outright; isRemote is the older flag.
             job.setWorkplaceType(JobLabels.workplaceType(node.path("workplaceType").asText(null)));

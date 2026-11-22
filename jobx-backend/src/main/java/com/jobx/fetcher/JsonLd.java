@@ -95,6 +95,24 @@ public final class JsonLd {
     }
 
     /**
+     * The addressCountry of each jobLocation (India filter PR B). Complete
+     * when every place names one. A caller whose display location did NOT
+     * come from this JobPosting should pass the result through
+     * {@code partial()}: the block may list fewer places than the card.
+     */
+    public static com.jobx.scorer.CountryHints countryHints(JsonNode jobPosting) {
+        if (jobPosting == null) return com.jobx.scorer.CountryHints.NONE;
+        JsonNode locations = jobPosting.path("jobLocation");
+        if (locations.isMissingNode() || locations.isNull()) return com.jobx.scorer.CountryHints.NONE;
+        List<String> raw = new ArrayList<>();
+        for (JsonNode place : locations.isArray() ? locations : List.of(locations)) {
+            JsonNode value = place.path("address").path("addressCountry");
+            raw.add(value.isObject() ? value.path("name").asText("") : value.asText(""));
+        }
+        return com.jobx.scorer.CountryHints.of(raw, true);
+    }
+
+    /**
      * Structured experience from a JobPosting (audit P2: prefer structured
      * fields to free text). schema.org allows experienceRequirements to be an
      * OccupationalExperienceRequirements object with monthsOfExperience, or a

@@ -1198,6 +1198,20 @@ rule, not a scoring rule: `FetchScheduler.persistFetched` asks
   `JobRetentionSweeper.removeBatch(…, NON_INDIA)`: the TTL path (NEW/DISMISSED
   matches deleted, SEEN/APPLIED kept as history).
 - Foreign jobs stored before V17 are left to the 6-day TTL (no purge).
+- **Structured country fields beat the string (PR B, `CLASSIFIER_VERSION` 2).**
+  A fetcher sets `Job.countryHints` (`scorer/CountryHints`, `@Transient`)
+  before `applyNormalizedLocation()`. **Complete** hints (a country for every
+  location of the posting) replace the parsed countries; **partial** ones are
+  only added, so they can never erase an Indian city the string names.
+  Sources: SmartRecruiters `location.country`, Workable `locations[].countryCode`,
+  Ashby primary + secondary `postalAddress.addressCountry`, Lever `country`
+  (partial when `allLocations` > 1), BambooHR `atsLocation.country` /
+  `addressCountry`, Amazon `country_code`, and JSON-LD `addressCountry`
+  (`JsonLd.countryHints`; partial unless the display location itself came
+  from JSON-LD) on Avature, Cognizant, Gusto, JazzHR and Jobvite. Greenhouse,
+  Workday, Rippling, SuccessFactors, Capgemini and the CUSTOM crawler send none.
+  Hints are not in the content hash, so stored jobs pick them up only when
+  they next change.
 - `LocationNormalizer` knows the whole world (every ISO country, US states,
   Canadian provinces, ~600 foreign cities, every Indian state/UT, ~150 Indian
   cities and tech parks). Code trust rules are in its class comment.

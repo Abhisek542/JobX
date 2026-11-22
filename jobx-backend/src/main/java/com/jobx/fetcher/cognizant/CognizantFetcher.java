@@ -329,6 +329,10 @@ public class CognizantFetcher implements AtsFetcher {
         job.setEmploymentType(JobLabels.employmentType(posting.path("employmentType").asText(null)));
         if (job.getLocation() == null) {
             job.setLocation(JsonLd.location(posting));
+            job.setCountryHints(JsonLd.countryHints(posting));
+        } else {
+            // The card's location may name more places than the JSON-LD block.
+            job.setCountryHints(JsonLd.countryHints(posting).partial());
         }
         JsonLd.applyExperience(posting, job);
         job.setRawJson(posting.toString());

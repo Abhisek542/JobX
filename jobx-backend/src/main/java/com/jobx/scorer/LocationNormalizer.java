@@ -89,6 +89,7 @@ public final class LocationNormalizer {
             "USA", "US", "US", "US", "UK", "GB", "UAE", "AE"));
     /** Every ISO-2 code Java knows. */
     private static final Set<String> ISO2 = Set.of(Locale.getISOCountries());
+    private static final Map<String, String> ISO3_TO_ISO2 = new HashMap<>();
     /** US state and Canadian province codes trusted as the last segment. */
     private static final Map<String, String> TRAILING_CODES = new HashMap<>();
     /** ISO-2 codes that are also Indian state/UT abbreviations, never trusted as a trailing country. */
@@ -551,6 +552,7 @@ public final class LocationNormalizer {
         // --------------------------------------------------------------- codes
         for (String code : ISO2) {
             String iso3 = new Locale("", code).getISO3Country();
+            if (!iso3.isEmpty()) ISO3_TO_ISO2.putIfAbsent(iso3, code);
             // AND/ARE/PER/CAN read as words in an upper-case title; leave them out.
             if (!iso3.isEmpty() && !Set.of("AND", "ARE", "PER", "CAN").contains(iso3)) {
                 SAFE_CODES.putIfAbsent(iso3, code);
@@ -594,6 +596,29 @@ public final class LocationNormalizer {
      *             UNKNOWN is treated as no hint.
      */
     public static Normalized normalize(String location, WorkplaceType hint) {
+        return normalize(location, hint, CountryHints.NONE);
+    }
+
+    /**
+     * @param countries the ATS's structured country fields (PR B). Complete
+     *                  hints replace the countries read from the string;
+     *                  partial ones are added to them. See {@link CountryHints}.
+     */
+    public static Normalized normalize(String location, WorkplaceType hint, CountryHints countries) {
+        Normalized parsed = parse(location, hint);
+        if (countries == null || countries.isEmpty()) return parsed;
+        List<String> codes;
+        if (countries.complete()) {
+            codes = countries.codes();
+        } else {
+            Set<String> union = new LinkedHashSet<>(parsed.countryCodes());
+            union.addAll(countries.codes());
+            codes = List.copyOf(union);
+        }
+        return new Normalized(codes, parsed.cities(), parsed.workplaceType());
+    }
+
+    private static Normalized parse(String location, WorkplaceType hint) {
         if (location == null || location.isBlank()) {
             return hint == null || hint == WorkplaceType.UNKNOWN
                     ? Normalized.UNKNOWN
@@ -695,6 +720,36 @@ public final class LocationNormalizer {
         String t = TextMatch.lower(input.trim()).replaceAll("\\s+", " ");
         Place place = CITIES.get(t);
         return place != null ? place.canonical() : t;
+    }
+
+    /**
+     * A structured country value as an ATS writes it ("IN", "in", "IND",
+     * "India", "United States of America", "UK") → ISO-2, or null when it
+     * can't be pinned to exactly one country. Unlike the string parser this
+     * trusts every code: the field is known to hold a country.
+     */
+    public static String toIso2(String value) {
+        if (value == null || value.isBlank()) return null;
+        String t = value.trim();
+        String upper = t.toUpperCase(Locale.ROOT);
+        if (upper.length() == 2) {
+            if (upper.equals("UK")) return "GB";
+            return ISO2.contains(upper) ? upper : null;
+        }
+        if (upper.length() == 3 && ISO3_TO_ISO2.containsKey(upper)) return ISO3_TO_ISO2.get(upper);
+        if (SAFE_CODES.containsKey(upper)) return SAFE_CODES.get(upper);
+        String lower = TextMatch.lower(t);
+        if (COUNTRY_NAMES.containsKey(lower)) return COUNTRY_NAMES.get(lower);
+        Set<String> found = new LinkedHashSet<>();
+        String remaining = lower;
+        for (Map.Entry<String, Pattern> e : COUNTRY_PATTERNS.entrySet()) {
+            var m = e.getValue().matcher(remaining);
+            if (m.find()) {
+                found.add(COUNTRY_NAMES.get(e.getKey()));
+                remaining = m.replaceAll(" ");
+            }
+        }
+        return found.size() == 1 ? found.iterator().next() : null;
     }
 
     /** "IN" → "India", for explanations. */

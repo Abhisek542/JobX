@@ -1,5 +1,6 @@
 package com.jobx.fetcher.smartrecruiters;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Company;
@@ -53,6 +54,7 @@ class SmartRecruitersFetcherTest {
         assertEquals("1000000000000954", job.getExternalId());
         assertEquals("Associate Director Product Design - UX, Product Design", job.getTitle());
         assertEquals("Bengaluru, Karnataka, India", job.getLocation());
+        assertEquals(new CountryHints(java.util.List.of("IN"), true), job.getCountryHints());
         assertEquals(Instant.parse("2026-08-28T11:20:45.290Z"), job.getPlatformPostedAt());
         assertEquals(AtsPlatform.SMARTRECRUITERS, job.getAtsPlatform());
         assertSame(company, job.getCompany());
@@ -117,6 +119,7 @@ class SmartRecruitersFetcherTest {
                 {"id":"1","name":"Engineer","location":{"city":"Pune"}}""");
         Job job = fetcher.mapListItem(node, company, "1");
         assertEquals("Pune", job.getLocation());
+        assertEquals(CountryHints.NONE, job.getCountryHints());
     }
 
     @Test
