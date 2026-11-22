@@ -3,12 +3,14 @@ import {
   Component,
   ElementRef,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { AppError } from '../../core/models/api-error.model';
 import { AuthStore } from '../../core/services/auth.store';
+import { safeNext } from '../../core/util/redirect';
 import { Icon } from '../../shared/ui/icon';
 import { READABLE_BOARDS } from './landing-data';
 
@@ -188,6 +190,10 @@ export class AuthModal {
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
 
+  /** Route mode opens this dialog as a standalone page instead of a modal trigger. */
+  readonly pageMode = input(false);
+  readonly nextUrl = input<string | null>(null);
+
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('email');
 
@@ -200,6 +206,10 @@ export class AuthModal {
   protected readonly error = signal<string | null>(null);
   private readonly fieldErrors = signal<Record<string, string>>({});
 
+  ngAfterViewInit(): void {
+    if (this.pageMode()) this.open('login');
+  }
+
   open(mode: AuthMode): void {
     this.setMode(mode);
     const d = this.dialog().nativeElement;
@@ -207,8 +217,9 @@ export class AuthModal {
     setTimeout(() => this.emailInput().nativeElement.focus(), 30);
   }
 
-  close(): void {
+  close(redirect = true): void {
     this.dialog().nativeElement.close();
+    if (redirect && this.pageMode()) void this.router.navigateByUrl('/');
   }
 
   protected setMode(mode: AuthMode): void {
@@ -260,8 +271,8 @@ export class AuthModal {
     call.subscribe({
       next: () => {
         this.busy.set(false);
-        this.close();
-        void this.router.navigateByUrl('/dashboard');
+        this.close(false);
+        void this.router.navigateByUrl(safeNext(this.nextUrl()));
       },
       error: (error: AppError) => {
         this.busy.set(false);
