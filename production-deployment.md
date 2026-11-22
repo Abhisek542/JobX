@@ -160,6 +160,15 @@ There is no `.github/` yet.
    - Secrets (in the `production` environment): `RENDER_API_KEY`, `RENDER_SERVICE_ID`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. App secrets (DB, JWT) live **only** in Render.
 4. **Branch protection on `main`**: require `ci.yml` checks to pass before merging.
 
+**As built (2026-11-21, branch `task/prod_impl_pr5`).** Differences from the steps above:
+- CI runs the backend with `sh ./mvnw -B verify`, because `mvnw` is committed without the executable bit. Node is 22.
+- The Docker job needs PR 3's `jobx-backend/Dockerfile`, so **merge PR 3 before PR 5**. Otherwise CI on `main` goes red.
+- Keepalive adds `--retry-all-errors`, so a 503 from a cold start or a DOWN scheduler is retried before the run fails.
+- Deploy is two jobs. `gate` has no environment, so a SHA without green CI fails before anyone is asked to approve. `deploy` (environment `production`) does backend, frontend and smoke in one job, so there is one approval per run.
+- The Vercel CLI (pinned `vercel@65.9.0`) runs from the **repo root**, not `jobx-frontend`, because the project's Root Directory setting is applied relative to where the CLI runs.
+- `API_URL` / `WEB_URL` are set once at the top of `deploy.yml`. Change them together with `environment.prod.ts` and `JOBX_CORS_ORIGINS`.
+- The CORS smoke preflights `OPTIONS /matches`. Step 4 (branch protection) is a GitHub setting. Require the checks **Backend tests**, **Frontend tests + prod build** and **Backend Docker image builds**.
+
 ---
 
 ## 5. Setup runbook (one time, after PRs 1–5 are merged)

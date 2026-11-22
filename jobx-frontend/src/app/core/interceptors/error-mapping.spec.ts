@@ -16,6 +16,7 @@ vi.mock('@angular/common/http', () => {
 });
 
 import { HttpErrorResponse } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { toAppError } from './error-mapping';
 
 /** One mapper, used everywhere — so it has to survive every shape the backend
@@ -55,7 +56,7 @@ describe('toAppError', () => {
     const error = toAppError(new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') }));
     expect(error.isNetworkError).toBe(true);
     expect(error.code).toBe('network_unreachable');
-    expect(error.detail).toContain('localhost:8080');
+    expect(error.detail).toContain(environment.apiBase);
   });
 
   it('falls back to honest copy when the body is not an ApiError', () => {

@@ -273,6 +273,9 @@ public class FetchScheduler {
         // Only a cycle that got to the end counts — scheduled or manual. One
         // that died early (the company query threw, say) skips this, so a
         // scheduler that keeps dying ages into DOWN instead of looking busy.
+        // Only a cycle that got to the end counts, scheduled or manual. One that
+        // died early (the company query threw, say) skips this, so a scheduler
+        // that keeps dying ages into DOWN instead of looking busy.
         lastCompletedAt.set(Instant.now());
     }
 

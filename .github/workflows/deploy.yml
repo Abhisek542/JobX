@@ -1,0 +1,188 @@
+# Deploy to prod — production-deployment.md D12, PR 5 step 3.
+#
+# Manual only: merging to main does not ship. Run it from Actions -> "Deploy to
+# prod" with a SHA (empty = current main). Picking an older SHA is the rollback.
+#
+#   1. gate      the CI workflow must have succeeded on that exact SHA
+#   2. deploy    (production environment: waits for the required reviewer)
+#                backend on Render -> wait until live -> frontend on Vercel -> smoke
+#
+# The backend goes first and must be live before the frontend ships, so a new
+# frontend never talks to an old API. If Render fails, it keeps the old version
+# serving and the frontend is not touched.
+#
+# Secrets live in the `production` environment: RENDER_API_KEY,
+# RENDER_SERVICE_ID, VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.
+# App secrets (DB, JWT) live only in Render.
+#
+# If the default subdomains change (custom domain, taken Vercel name), update
+# API_URL / WEB_URL here together with environment.prod.ts and JOBX_CORS_ORIGINS.
+name: Deploy to prod
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit SHA to deploy (empty = current main)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: prod-deploy
+  cancel-in-progress: false
+
+env:
+  API_URL: https://jobx-api.onrender.com
+  WEB_URL: https://jobx.vercel.app
+
+jobs:
+  gate:
+    name: Resolve SHA + require green CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Resolve SHA
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          ref="${INPUT_SHA:-main}"
+          if ! [[ "$ref" =~ ^[0-9a-fA-F]{7,40}$ || "$ref" == main ]]; then
+            echo "::error::'$ref' is not a commit SHA"
+            exit 1
+          fi
+          # Expands an abbreviated SHA and proves the commit exists in this repo.
+          sha=$(gh api "repos/$REPO/commits/$ref" --jq .sha)
+          echo "Deploying $sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Require a successful CI run on this SHA
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ steps.resolve.outputs.sha }}
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success&per_page=1" \
+            --jq .total_count)
+          if [ "$count" -eq 0 ]; then
+            echo "::error::CI has not succeeded on $SHA — refusing to deploy."
+            exit 1
+          fi
+          echo "CI is green on $SHA"
+
+  deploy:
+    name: Deploy backend, frontend, smoke test
+    needs: gate
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 30
+    env:
+      SHA: ${{ needs.gate.outputs.sha }}
+    steps:
+      # ---- backend (Render) ------------------------------------------------
+      - name: Trigger Render deploy
+        id: render
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+        run: |
+          set -euo pipefail
+          body=$(jq -n --arg sha "$SHA" '{commitId: $sha}')
+          deploy_id=$(curl --fail-with-body --silent --show-error \
+            -X POST "https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys" \
+            -H "Authorization: Bearer $RENDER_API_KEY" \
+            -H "Accept: application/json" -H "Content-Type: application/json" \
+            -d "$body" | jq -r .id)
+          if [ -z "$deploy_id" ] || [ "$deploy_id" = null ]; then
+            echo "::error::Render did not return a deploy id"
+            exit 1
+          fi
+          echo "Render deploy $deploy_id started for $SHA"
+          echo "deploy_id=$deploy_id" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for Render deploy to go live
+        env:
+          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
+          RENDER_SERVICE_ID: ${{ secrets.RENDER_SERVICE_ID }}
+          DEPLOY_ID: ${{ steps.render.outputs.deploy_id }}
+        run: |
+          set -euo pipefail
+          deadline=$(( $(date +%s) + 15 * 60 ))
+          while :; do
+            status=$(curl --fail --silent --show-error --retry 3 \
+              "https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys/$DEPLOY_ID" \
+              -H "Authorization: Bearer $RENDER_API_KEY" -H "Accept: application/json" \
+              | jq -r .status)
+            echo "$(date -u +%T) $status"
+            case "$status" in
+              live) exit 0 ;;
+              build_failed|update_failed|pre_deploy_failed|canceled|deactivated)
+                echo "::error::Render deploy ended as '$status'; the previous version is still serving."
+                exit 1 ;;
+            esac
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "::error::Render deploy still '$status' after 15 min."
+              exit 1
+            fi
+            sleep 20
+          done
+
+      # ---- frontend (Vercel) -----------------------------------------------
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Run from the repo root: the Vercel project's Root Directory setting is
+      # jobx-frontend, and the CLI applies it relative to where it runs.
+      - name: Build and deploy frontend
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          npm install --global vercel@65.9.0
+          vercel pull --yes --environment=production --token="$VERCEL_TOKEN"
+          vercel build --prod --token="$VERCEL_TOKEN"
+          vercel deploy --prebuilt --prod --token="$VERCEL_TOKEN"
+
+      # ---- smoke -------------------------------------------------------------
+      - name: Smoke — backend health is UP
+        run: |
+          set -euo pipefail
+          body=$(curl --fail --silent --show-error \
+            --retry 5 --retry-delay 15 --retry-all-errors --max-time 90 \
+            "$API_URL/actuator/health")
+          echo "$body"
+          [ "$(echo "$body" | jq -r .status)" = UP ]
+
+      - name: Smoke — frontend serves 200
+        run: |
+          set -euo pipefail
+          code=$(curl --silent --output /dev/null --write-out '%{http_code}' \
+            --retry 3 --retry-delay 10 --max-time 30 "$WEB_URL/")
+          echo "GET $WEB_URL/ -> $code"
+          [ "$code" = 200 ]
+
+      - name: Smoke — CORS preflight allows the frontend origin
+        run: |
+          set -euo pipefail
+          allowed=$(curl --silent --show-error --max-time 30 --output /dev/null \
+            --dump-header - -X OPTIONS "$API_URL/matches" \
+            -H "Origin: $WEB_URL" -H "Access-Control-Request-Method: GET" \
+            | tr -d '\r' | awk -F': ' 'tolower($1) == "access-control-allow-origin" {print $2}')
+          echo "Access-Control-Allow-Origin: ${allowed:-<missing>}"
+          [ "$allowed" = "$WEB_URL" ]

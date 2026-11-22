@@ -42,6 +42,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * is the one the app itself derives from users.role.
  */
 @WebMvcTest(AdminController.class)
+// ProdConfigValidator's R1 refuses to start a context with no active profile.
+@ActiveProfiles("dev")
 @Import(SecurityConfig.class)
 // ProdConfigValidator (PR 1) refuses any context without exactly one of dev/prod.
 @ActiveProfiles("dev")

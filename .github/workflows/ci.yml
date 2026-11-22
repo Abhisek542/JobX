@@ -1,0 +1,60 @@
+# CI — production-deployment.md, PR 5 step 1.
+# deploy.yml refuses to ship a SHA unless this workflow succeeded on it, and
+# branch protection on main requires these three jobs.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: jobx-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+      # mvnw is committed without the executable bit, so call it through sh.
+      # The suite needs no database (no Spring-context tests).
+      - run: sh ./mvnw -B verify
+
+  frontend:
+    name: Frontend tests + prod build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: jobx-frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: jobx-frontend/package-lock.json
+      - run: npm ci
+      - run: npx ng test --watch=false
+      - run: npx ng build --configuration production
+
+  docker:
+    name: Backend Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Build only, never pushed: Render builds its own image from the repo.
+      # This is here so a broken Dockerfile fails CI rather than a deploy.
+      - run: docker build --tag jobx-backend:ci jobx-backend
