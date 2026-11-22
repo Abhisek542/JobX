@@ -2,7 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from './api-base';
-import { FilterProfileRequest, FilterProfileResponse } from '../models/filter-profile.model';
+import {
+  FilterProfileRequest,
+  FilterProfileResponse,
+  RescoreStatus,
+} from '../models/filter-profile.model';
 
 @Injectable({ providedIn: 'root' })
 export class FilterProfileApi {
@@ -17,6 +21,11 @@ export class FilterProfileApi {
   /** PUT upserts. 400 when no keyword survives normalization, or expMin > expMax. */
   save(request: FilterProfileRequest): Observable<FilterProfileResponse> {
     return this.http.put<FilterProfileResponse>(`${this.base}/profile/filter`, request);
+  }
+
+  /** Background rescore progress after a QUEUED save. */
+  rescoreStatus() {
+    return this.http.get<RescoreStatus>(`${this.base}/profile/filter/rescore`);
   }
 
   remove(): Observable<void> {

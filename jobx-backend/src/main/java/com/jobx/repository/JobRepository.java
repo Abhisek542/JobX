@@ -4,25 +4,47 @@ import com.jobx.entity.Company;
 import com.jobx.entity.Job;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 @Repository
 public interface JobRepository extends JpaRepository<Job, UUID> {
     /**
-     * Every stored external id for one board, loaded once per fetch cycle — the
-     * jobs-table half of FetchFilter.knownIds (ExpiredJobRepository has the
-     * other). Replaces an existsBy per posting, which on Bosch was 4,774
-     * queries a cycle to learn nothing was new.
+     * Every stored posting of a board, loaded once per fetch — the jobs-table
+     * half of FetchFilter.knownIds (ExpiredJobRepository has the other).
+     * Replaces an existsBy per posting, which on Bosch was 4,774 queries a
+     * cycle to learn nothing was new. Since V16 it also carries the content
+     * fingerprint and the refresh clock.
      */
-    @Query("SELECT j.externalId FROM Job j WHERE j.company = :company")
-    Set<String> findExternalIdsByCompany(@Param("company") Company company);
+    @Query("SELECT new com.jobx.repository.StoredJobRef(j.id, j.externalId, j.contentHash, j.lastCheckedAt, "
+            + "j.firstSeenAt, CASE WHEN j.description IS NULL OR LENGTH(j.description) = 0 THEN true ELSE false END) "
+            + "FROM Job j WHERE j.company = :company")
+    List<StoredJobRef> findStoredRefsByCompany(@Param("company") Company company);
+
+    /** Stamps the postings a fetch saw unchanged, so the refresh budget moves on to others. */
+    @Modifying
+    @Query("UPDATE Job j SET j.lastCheckedAt = :checkedAt WHERE j.id IN :ids")
+    int markChecked(@Param("ids") Collection<UUID> ids, @Param("checkedAt") Instant checkedAt);
+
+    /**
+     * How many jobs a profile save would rescan: every job on the user's
+     * ACTIVE watches. Decides between rescoring inline and in the background.
+     */
+    @Query("SELECT COUNT(j) FROM Job j WHERE j.company IN "
+            + "(SELECT w.company FROM WatchedCompany w WHERE w.user = :user AND w.status = :status)")
+    long countJobsOnWatchesWithStatus(@Param("user") com.jobx.entity.User user,
+                                      @Param("status") com.jobx.entity.WatchedCompany.CompanyStatus status);
+
+    default long countJobsOnActiveWatches(com.jobx.entity.User user) {
+        return countJobsOnWatchesWithStatus(user, com.jobx.entity.WatchedCompany.CompanyStatus.ACTIVE);
+    }
 
     /** All stored jobs for a board — used to backfill a new watcher's feed. */
     List<Job> findByCompany(Company company);

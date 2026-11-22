@@ -468,3 +468,45 @@ The backend test suite could not be executed in this environment: both Maven wra
 - Backend and frontend use shared scoring test vectors.
 - Real labeled examples measure precision, recall, and ranking quality by location and ATS.
 
+
+---
+
+## 10. Resolution (2026-11-21, branch `task/job-matching-fix`)
+
+Every finding was addressed. The scoring-rule changes (keywords, excludes,
+unknown experience, location) were approved by Abhisek before implementation,
+superseding the v1 rules that `jobx-backend/CLAUDE.md` marked DECIDED.
+Migration: `V16__matching_v2.sql`. `MatchScorer.SCORING_VERSION = 2`.
+
+| Finding | Resolution |
+|---|---|
+| P0 Location absent | `LocationNormalizer` derives `country_codes`, `cities`, `workplace_type` on every job (ATS hints from Lever/Ashby win). Profiles gain `countries`, `cities`, `work_modes`, **opt-in**: existing profiles have none; the frontend prefills India for new profiles. A role outside the chosen countries/cities/modes is excluded; an unknown location passes and is labelled, never assumed Indian. Remote roles skip the city check. |
+| P1 Known jobs never refreshed | Each job carries a SHA-256 `content_hash`. List-only fetchers (Greenhouse, Lever, Ashby, Amazon, Capgemini) re-offer every stored posting; detail-call fetchers get a budget (every incomplete job plus the 10 least recently checked per board, `jobx.fetch.refresh-per-board`). Unchanged → `last_checked_at` only; changed → updated **in place** (no duplicate, `first_seen_at` and the TTL clock untouched), `last_changed_at` stamped, matches reconciled and their denormalized title/apply URL refreshed. |
+| P1 Unknown experience = full credit | Unknown job experience scores 15/30 and is labelled "experience unknown". A profile with no experience preference still scores 30. |
+| P1 Synchronous, unbounded rescore | Profiles compile once (`CompiledProfile`); watcher profiles load in one batch. `ProfileRescoreCoordinator` rescores inline up to `jobx.matching.sync-rescore-max-jobs` (2000) jobs, otherwise on one background thread, coalesced per user. PUT returns `rescore: {state: DONE|QUEUED, …}`; the frontend polls `GET /profile/filter/rescore`. Micrometer timers/counters: `jobx.matching.*`. |
+| P2 Experience parser takes first match | Candidates are ranked by context (requirement words, requirements section) and negative context (founded, years ago, leave, …) is rejected. New forms: "2 to 4", every dash variant, "N years minimum", "N years of experience". min>max swapped, >40 ignored. JSON-LD `experienceRequirements` is preferred where present (Avature, Cognizant, Gusto, JazzHR, Jobvite). |
+| P2 Keyword dilution | Strength + bonus: strongest hit 60 (title) / 40 (description), +5 per extra hit weight, capped at +10, max 70. A keyword the job lacks never lowers its score. |
+| P2 Excludes scan whole description | Field-aware: title or employment-type hit drops the role; description-only hit costs 20 and the role stays. The word and field are persisted. |
+| P2 Lexical only | `KeywordAliases` — a small, versioned list of true equivalents (k8s, postgres, node.js, front-end, Bengaluru/Bangalore, …). The explanation records the spelling that hit. No stemming, no semantics. |
+| P3 Unicode / locale | Word class is `[\p{L}\p{M}\p{N}_]`; lower-casing uses `Locale.ROOT`. Description scanning is capped at 50,000 chars. |
+| P3 Explanations | `matches.explanation` (jsonb): keyword hits with field and alias, keyword points, exclusions, penalty, experience state, location state. The drawer renders it as "Why this score". |
+| §4 Ranking ties | Server feed: score desc, created desc, id asc (`idx_matches_user_score`). Frontend sorts are total with the same tie-breakers. |
+| §5 Historical scores | `matches.scoring_version` and `scored_at`. `MatchResponse.stale` is true when the version is old, or the score predates the profile's or the posting's last change. Card shows "Older score"; drawer explains. |
+| §7 Test gaps | `shared/scoring-vectors.json` is run by `SharedScoringVectorsTest` and `landing-scorer.spec.ts`. New: `LocationNormalizerTest`, `ProfileRescoreCoordinatorTest`, `MatchResponseStaleTest`, refresh/budget cases in `FetchSchedulerSharedJobsTest`, parser, alias, Unicode/Turkish and tie-break cases. Backend suite 893 → 996; frontend suite 126 (both include the 25 shared vectors). |
+
+**Still open / known limitations**
+
+- Existing matches keep their v1 scores (flagged stale) until the user next
+  saves their profile or an admin runs `POST /admin/rescore`, which queues a
+  background rescore for every user. Run it once after deploying V16.
+- Existing jobs get location fields on their next refresh; until then the
+  scorer normalizes `location` on the fly.
+- The `CUSTOM` crawler path does not read JSON-LD `experienceRequirements` yet.
+- Detail-call fetchers (Workable, SmartRecruiters, Workday, …) refresh on a
+  budget, so an edit to a posting there can take several cycles to land.
+- The rescore queue is in memory: a restart drops queued work (the next save
+  or `POST /admin/rescore` re-queues).
+- Not done: precision/recall measurement against labelled real examples
+  (§9's last criterion) — needs a hand-labelled set.
+- Not live-verified against the dev database or in a browser; unit and
+  build verification only.

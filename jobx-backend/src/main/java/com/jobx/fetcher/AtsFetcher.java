@@ -44,6 +44,17 @@ public interface AtsFetcher {
     List<Job> fetch(Company company, FetchFilter filter);
 
     /**
+     * True when one list call already returns every posting in full, so
+     * re-reading the stored ones costs nothing extra. The scheduler then marks
+     * every stored id refreshable, and changed postings are updated each
+     * cycle. Detail-call fetchers keep the default and get a bounded refresh
+     * budget instead (see FetchFilter).
+     */
+    default boolean refreshesAllStored() {
+        return false;
+    }
+
+    /**
      * ONE cheap list call describing the board: how many roles are live and a
      * few real titles. Two callers depend on it:
      *

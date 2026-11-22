@@ -330,6 +330,7 @@ public class CognizantFetcher implements AtsFetcher {
         if (job.getLocation() == null) {
             job.setLocation(JsonLd.location(posting));
         }
+        JsonLd.applyExperience(posting, job);
         job.setRawJson(posting.toString());
         return true;
     }

@@ -137,9 +137,10 @@ const DAY_SHADES = 6;
           <span class="lp-eyebrow">NOTHING HIDDEN</span>
           <h2 id="lpRcTitle">Every score comes with a <span class="lp-serif">receipt.</span></h2>
           <p class="lp-muted">
-            Up to 70 points for keywords — a hit in the title counts double — and up to 30 for
-            experience, minus 10 for every year outside your range. Any exclude word knocks a role
-            out. No model in the loop: change the inputs and watch the maths.
+            Up to 70 points for keywords — 60 for a hit in the title, 40 for one in the
+            description, plus a small bonus for more — and up to 30 for experience, minus 10 for
+            every year outside your range. An exclude word in the title knocks a role out; one in
+            the description costs 20. No model in the loop: change the inputs and watch the maths.
           </p>
         </app-lp-receipt>
       </section>

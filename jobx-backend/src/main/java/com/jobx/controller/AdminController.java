@@ -1,6 +1,7 @@
 package com.jobx.controller;
 
 import com.jobx.scheduler.FetchScheduler;
+import com.jobx.service.ProfileRescoreCoordinator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +24,7 @@ import java.util.Map;
 public class AdminController {
 
     private final FetchScheduler fetchScheduler;
+    private final ProfileRescoreCoordinator rescoreCoordinator;
 
     /**
      * Run a full fetch cycle now instead of waiting for the next tick — e.g. on
@@ -37,5 +39,17 @@ public class AdminController {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "a fetch cycle is already running");
         }
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("status", "started"));
+    }
+
+    /**
+     * Rescore every user's feed in the background — the controlled migration
+     * after a scoring-version change (V16 moved scoring to v2; old matches keep
+     * scoring_version 1 until rescored). 202 with how many users were queued.
+     * Safe to repeat: rescores coalesce per user.
+     */
+    @PostMapping("/rescore")
+    public ResponseEntity<Map<String, Object>> rescoreAll() {
+        int queued = rescoreCoordinator.enqueueAll();
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(Map.of("status", "queued", "users", queued));
     }
 }

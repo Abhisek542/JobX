@@ -22,9 +22,32 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
      * match.getJob(), and every card already read the company's name, so both
      * are fetched in the same query; lazily they were one query per card each.
      * The job join is a LEFT join, so an expired match (job_id null) stays in.
+     *
+     * Canonical order (audit §4, V16): score DESC, createdAt DESC,
+     * id ASC. The id tie-breaker makes equal-score, same-instant rows come back
+     * in the same order every time. MatchScorer.rank and the frontend's score
+     * sort use the same keys.
      */
     @EntityGraph(attributePaths = {"job", "company"})
-    List<Match> findByUserOrderByCreatedAtDesc(User user);
+    List<Match> findByUserOrderByScoreDescCreatedAtDescIdAsc(User user);
+
+    /** Every match on these jobs, across users — one query for a refresh's reconcile. */
+    @EntityGraph(attributePaths = {"user"})
+    List<Match> findByJob_IdIn(Collection<UUID> jobIds);
+
+    /** Job ids this user already has matches for on one board — backfill's dedup set. */
+    @Query("SELECT m.job.id FROM Match m WHERE m.user = :user AND m.company = :company AND m.job IS NOT NULL")
+    java.util.Set<UUID> findJobIdsByUserAndCompany(@Param("user") User user, @Param("company") Company company);
+
+    /**
+     * A refreshed posting's new title/apply URL onto its matches. They are
+     * denormalized copies (V5), so a refresh has to push them, for every
+     * user, history rows included.
+     */
+    @Modifying
+    @Query("UPDATE Match m SET m.jobTitle = :title, m.applyUrl = :applyUrl WHERE m.job.id = :jobId")
+    int updateDenormalizedJobFields(@Param("jobId") UUID jobId, @Param("title") String title,
+                                    @Param("applyUrl") String applyUrl);
     boolean existsByUserAndJob_Id(User user, UUID jobId);
 
     /**

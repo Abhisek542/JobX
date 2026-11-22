@@ -93,4 +93,36 @@ public final class JsonLd {
         }
         return parts.isEmpty() ? null : String.join(" / ", parts.stream().distinct().toList());
     }
+
+    /**
+     * Structured experience from a JobPosting (audit P2: prefer structured
+     * fields to free text). schema.org allows experienceRequirements to be an
+     * OccupationalExperienceRequirements object with monthsOfExperience, or a
+     * plain sentence. A number wins outright; a sentence is parsed on its own,
+     * because it is the requirement by definition, unlike a number buried in
+     * the description. Does nothing when the posting has neither.
+     */
+    public static void applyExperience(JsonNode jobPosting, com.jobx.entity.Job job) {
+        if (jobPosting == null) return;
+        JsonNode req = jobPosting.path("experienceRequirements");
+        for (JsonNode node : req.isArray() ? req : List.of(req)) {
+            JsonNode months = node.path("monthsOfExperience");
+            if (months.isNumber() || (months.isTextual() && months.asText().trim().matches("[0-9]{1,3}"))) {
+                ExperienceParser.applyMonths(months.asInt(), job);
+                return;
+            }
+        }
+        for (JsonNode node : req.isArray() ? req : List.of(req)) {
+            String text = node.isTextual() ? node.asText() : node.path("description").asText("");
+            if (!text.isBlank()) {
+                com.jobx.entity.Job probe = new com.jobx.entity.Job();
+                ExperienceParser.parse(text, probe);
+                if (probe.getExpMin() != null || probe.getExpMax() != null) {
+                    job.setExpMin(probe.getExpMin());
+                    job.setExpMax(probe.getExpMax());
+                    return;
+                }
+            }
+        }
+    }
 }

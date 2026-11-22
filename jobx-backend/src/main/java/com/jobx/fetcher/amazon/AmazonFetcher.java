@@ -88,6 +88,17 @@ public class AmazonFetcher implements AtsFetcher {
         return AtsPlatform.AMAZON;
     }
 
+
+    /** One list call carries every posting in full, so refreshing stored ones is free. */
+
+    @Override
+
+    public boolean refreshesAllStored() {
+
+        return true;
+
+    }
+
     /** One list call: {@code hits} is the whole country's count. */
     @Override
     public BoardPreview previewBoard(Company company) {

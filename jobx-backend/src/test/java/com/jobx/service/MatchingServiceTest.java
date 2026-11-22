@@ -48,7 +48,7 @@ class MatchingServiceTest {
         matchRepository = mock(MatchRepository.class);
         jobRepository = mock(JobRepository.class);
         service = new MatchingService(watchedCompanyRepository, filterProfileRepository,
-                matchRepository, jobRepository, new MatchScorer());
+                matchRepository, jobRepository, new MatchScorer(), MatchingMetrics.noop());
 
         company = new Company();
         company.setId(UUID.randomUUID());
@@ -81,8 +81,8 @@ class MatchingServiceTest {
     void oneNewJobYieldsExactlyOneMatchPerWatchingUser() {
         when(watchedCompanyRepository.findActiveUsersByCompany(company))
                 .thenReturn(List.of(userA, userB));
-        when(filterProfileRepository.findByUser(userA)).thenReturn(Optional.of(profile(userA, "java")));
-        when(filterProfileRepository.findByUser(userB)).thenReturn(Optional.of(profile(userB, "spring")));
+        when(filterProfileRepository.findByUserIn(any()))
+                .thenReturn(List.of(profile(userA, "java"), profile(userB, "spring")));
 
         service.scoreForActiveWatchers(company, job, null);
 
@@ -109,8 +109,8 @@ class MatchingServiceTest {
     void ownerCountingOnlyCountsTheOwner() {
         when(watchedCompanyRepository.findActiveUsersByCompany(company))
                 .thenReturn(List.of(userA, userB));
-        when(filterProfileRepository.findByUser(userA)).thenReturn(Optional.of(profile(userA, "java")));
-        when(filterProfileRepository.findByUser(userB)).thenReturn(Optional.of(profile(userB, "spring")));
+        when(filterProfileRepository.findByUserIn(any()))
+                .thenReturn(List.of(profile(userA, "java"), profile(userB, "spring")));
 
         assertEquals(1, service.scoreForActiveWatchers(company, job, userA));
         // Scheduled cycle has no owner — matches are still created, none counted
@@ -203,8 +203,12 @@ class MatchingServiceTest {
         verify(matchRepository).save(captor.capture());
         assertEquals(job, captor.getValue().getJob());
         assertEquals(Match.MatchStatus.NEW, captor.getValue().getStatus());
-        // "java" in title (70) + no experience data (full 30)
-        assertEquals(100, captor.getValue().getScore());
+        // v2: "java" in the title (base 60) + no experience preference (30)
+        assertEquals(90, captor.getValue().getScore());
+        // V16: every new match records how it was scored.
+        assertEquals(MatchScorer.SCORING_VERSION, captor.getValue().getScoringVersion());
+        assertNotNull(captor.getValue().getScoredAt());
+        assertTrue(captor.getValue().getExplanation().contains("\"field\":\"title\""));
     }
 
     @Test
@@ -250,31 +254,121 @@ class MatchingServiceTest {
         when(matchRepository.findByUserAndCompany(userA, company)).thenReturn(List.of(existing));
         when(jobRepository.findByCompany(company)).thenReturn(List.of(job));
 
-        // Two keywords, only "java" hits the title: 70 * (2/4) = 35, + 30 exp
+        // A v1 row (score 100) rescored under v2. "kubernetes" misses, and in
+        // v2 a miss no longer dilutes: title hit 60 + no experience pref 30.
         MatchingService.RescoreResult result =
                 service.rescoreForWatcher(userA, profile(userA, "java", "kubernetes"));
 
         assertEquals(new MatchingService.RescoreResult(0, 1, 0), result);
-        assertEquals(65, existing.getScore());
+        assertEquals(90, existing.getScore());
+        assertEquals(MatchScorer.SCORING_VERSION, existing.getScoringVersion());
         assertEquals(List.of("java"), existing.getMatchedKeywords());
         assertEquals(Match.MatchStatus.SEEN, existing.getStatus());
         verify(matchRepository).save(existing);
     }
 
     @Test
-    void rescoreLeavesAnUnchangedMatchUntouched() {
-        Match unchanged = match(userA, job, Match.MatchStatus.NEW, 100, List.of("java"));
+    void rescoreLeavesAnUnchangedScoreAloneButRestampsIt() {
+        FilterProfile profile = profile(userA, "java");
+        MatchScorer.ScoredJob current = new MatchScorer().score(profile, job);
+        Match unchanged = match(userA, job, Match.MatchStatus.NEW, current.score(), current.matchedKeywords());
+        unchanged.setScoringVersion(MatchScorer.SCORING_VERSION);
+        unchanged.setExplanation(current.explanation().toJson());
+        java.time.Instant before = java.time.Instant.parse("2026-01-01T00:00:00Z");
+        unchanged.setScoredAt(before);
         when(watchedCompanyRepository.findByUser(userA))
                 .thenReturn(List.of(watch(userA, WatchedCompany.CompanyStatus.ACTIVE)));
         when(matchRepository.findByUserAndCompany(userA, company)).thenReturn(List.of(unchanged));
         when(jobRepository.findByCompany(company)).thenReturn(List.of(job));
 
-        MatchingService.RescoreResult result =
-                service.rescoreForWatcher(userA, profile(userA, "java"));
+        MatchingService.RescoreResult result = service.rescoreForWatcher(userA, profile);
 
+        // Not counted as an update, but checked against the new profile now, so
+        // the feed no longer reports it as a stale snapshot.
         assertEquals(new MatchingService.RescoreResult(0, 0, 0), result);
-        verify(matchRepository, never()).save(any());
+        assertTrue(unchanged.getScoredAt().isAfter(before));
         verify(matchRepository, never()).delete(any());
+    }
+
+    @Test
+    void addingAKeywordAJobLacksNeverLowersItsScore() {
+        // Audit P2: under v1 coverage scoring this was 100 → 65.
+        int javaOnly = new MatchScorer().score(profile(userA, "java"), job).score();
+        int withMiss = new MatchScorer().score(profile(userA, "java", "kubernetes", "golang"), job).score();
+        assertEquals(javaOnly, withMiss);
+    }
+
+    @Test
+    void fanOutLoadsWatcherProfilesOnceForTheWholeBatch() {
+        // Audit P1: one profile query per watcher per job before V16.
+        Job second = new Job();
+        second.setId(UUID.randomUUID());
+        second.setTitle("Java Developer");
+        when(watchedCompanyRepository.findActiveUsersByCompany(company)).thenReturn(List.of(userA, userB));
+        when(filterProfileRepository.findByUserIn(any()))
+                .thenReturn(List.of(profile(userA, "java"), profile(userB, "java")));
+
+        service.scoreNewJobs(company, List.of(job, second), null);
+
+        verify(filterProfileRepository, times(1)).findByUserIn(any());
+        verify(filterProfileRepository, never()).findByUser(any());
+        verify(matchRepository, never()).existsByUserAndJob_Id(any(), any());
+        verify(matchRepository, times(4)).save(any(Match.class));
+    }
+
+    // ── reconcileChangedJobs: a posting changed on the board (audit P1) ─────
+
+    @Test
+    void aRefreshedJobThatNowMatchesGetsAMatchWithoutDuplicates() {
+        job.setTitle("Senior Python Engineer"); // was Java when first stored
+        Match old = match(userA, job, Match.MatchStatus.SEEN, 90, List.of("java"));
+        when(watchedCompanyRepository.findActiveUsersByCompany(company)).thenReturn(List.of(userA, userB));
+        when(filterProfileRepository.findByUserIn(any()))
+                .thenReturn(List.of(profile(userA, "java"), profile(userB, "python")));
+        when(matchRepository.findByJob_IdIn(List.of(job.getId()))).thenReturn(List.of(old));
+
+        MatchingService.RescoreResult result = service.reconcileChangedJobs(company, List.of(job));
+
+        // userA: no longer matches, but SEEN is their history → kept untouched.
+        // userB: newly matches → created. Nothing duplicated.
+        assertEquals(new MatchingService.RescoreResult(1, 0, 0), result);
+        assertEquals(90, old.getScore());
+        verify(matchRepository, never()).delete(any());
+        ArgumentCaptor<Match> captor = ArgumentCaptor.forClass(Match.class);
+        verify(matchRepository).save(captor.capture());
+        assertEquals(userB, captor.getValue().getUser());
+    }
+
+    @Test
+    void aRefreshedJobUpdatesTheExistingMatchKeepingStatusAndCreatedAt() {
+        job.setDescription("Spring Boot and Kubernetes backend role"); // gained a keyword
+        Match existing = match(userA, job, Match.MatchStatus.NEW, 90, List.of("java"));
+        java.time.Instant createdAt = existing.getCreatedAt();
+        when(watchedCompanyRepository.findActiveUsersByCompany(company)).thenReturn(List.of(userA));
+        when(filterProfileRepository.findByUserIn(any())).thenReturn(List.of(profile(userA, "java", "kubernetes")));
+        when(matchRepository.findByJob_IdIn(List.of(job.getId()))).thenReturn(List.of(existing));
+
+        MatchingService.RescoreResult result = service.reconcileChangedJobs(company, List.of(job));
+
+        assertEquals(new MatchingService.RescoreResult(0, 1, 0), result);
+        assertEquals(List.of("java", "kubernetes"), existing.getMatchedKeywords());
+        assertEquals(95, existing.getScore()); // title 60 + one description hit 5 + 30
+        assertEquals(Match.MatchStatus.NEW, existing.getStatus());
+        assertEquals(createdAt, existing.getCreatedAt());
+    }
+
+    @Test
+    void aRefreshedJobThatNoLongerMatchesDropsOnlyNewMatches() {
+        job.setTitle("Senior Python Engineer");
+        job.setDescription("Django");
+        Match fresh = match(userA, job, Match.MatchStatus.NEW, 90, List.of("java"));
+        when(watchedCompanyRepository.findActiveUsersByCompany(company)).thenReturn(List.of(userA));
+        when(filterProfileRepository.findByUserIn(any())).thenReturn(List.of(profile(userA, "java")));
+        when(matchRepository.findByJob_IdIn(List.of(job.getId()))).thenReturn(List.of(fresh));
+
+        assertEquals(new MatchingService.RescoreResult(0, 0, 1),
+                service.reconcileChangedJobs(company, List.of(job)));
+        verify(matchRepository).delete(fresh);
     }
 
     @Test
@@ -287,5 +381,12 @@ class MatchingServiceTest {
 
         assertEquals(new MatchingService.RescoreResult(0, 0, 0), result);
         verifyNoInteractions(jobRepository, matchRepository);
+    }
+
+    @Test
+    void explanationsCompareStructurallyBecauseJsonbReordersKeys() {
+        assertTrue(MatchingService.sameJson("{\"b\": 1, \"a\": [1,2]}", "{\"a\":[1,2],\"b\":1}"));
+        assertFalse(MatchingService.sameJson("{\"a\":1}", "{\"a\":2}"));
+        assertFalse(MatchingService.sameJson(null, "{}"));
     }
 }

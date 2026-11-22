@@ -1,5 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
 import { AppError } from '../../core/models/api-error.model';
+import { WorkMode } from '../../core/models/filter-profile.model';
+import { countryLabel } from '../../core/util/location';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
 import { ToastService } from '../../core/services/toast.service';
 import { parseList } from '../../core/util/text-lists';
@@ -25,7 +27,7 @@ import { OverlayShell } from './overlay-shell';
       <div class="modal-head">
         <div>
           <h3>Search preferences</h3>
-          <p>These three rules are the entire matching engine. Nothing hidden.</p>
+          <p>These rules are the entire matching engine. Nothing hidden.</p>
         </div>
         <button class="x-btn" type="button" aria-label="Close" (click)="close()">
           <app-icon name="x" />
@@ -49,8 +51,11 @@ import { OverlayShell } from './overlay-shell';
             (input)="keywords.set($any($event.target).value)"
           ></textarea>
           <p class="hint">
-            Comma-separated. A role needs <b>at least one</b> — not all. A hit in the title counts
-            double.
+            Comma-separated. A role needs <b>at least one</b> — not all. A title hit is worth 60
+            points, a description hit 40, and each extra hit adds a little more (up to 70).
+            Adding a keyword never lowers a role's score. Common spellings count:
+            <code>k8s</code> for <code>kubernetes</code>, <code>Bangalore</code> for
+            <code>Bengaluru</code>.
           </p>
           @if (keywordError(); as message) {
             <p class="err">{{ message }}</p>
@@ -66,8 +71,10 @@ import { OverlayShell } from './overlay-shell';
             (input)="excludeWords.set($any($event.target).value)"
           ></textarea>
           <p class="hint">
-            Any hit anywhere in the title or description drops the role completely. Whole words
-            only — <code>lead</code> won't strike out <code>leading</code>.
+            A hit in the <b>title or employment type</b> drops the role. A hit only in the
+            description costs 20 points instead, so "work with senior engineers" doesn't hide a
+            junior role. Whole words only — <code>lead</code> won't strike out
+            <code>leading</code>.
           </p>
         </div>
 
@@ -103,9 +110,53 @@ import { OverlayShell } from './overlay-shell';
           <app-icon name="info" size="sm" />
           <div>
             Experience is a <b>soft</b> signal worth up to 30 of the 100 points. A role outside your
-            range still shows up — it just scores lower.
+            range still shows up — it just scores lower. A role that doesn't state its experience
+            gets half (15), so it never outranks a confirmed fit.
           </div>
         </div>
+
+        <div class="field" style="margin-top:15px">
+          <label for="pf-countries">Countries</label>
+          <input
+            id="pf-countries"
+            type="text"
+            placeholder="Any country"
+            [value]="countries()"
+            (input)="countries.set($any($event.target).value)"
+          />
+          <p class="hint">
+            Comma-separated names or codes. A role elsewhere is left out. Leave empty for any
+            country. A role whose board doesn't say where it is still shows up, marked
+            "location unknown".
+          </p>
+        </div>
+
+        <div class="field">
+          <label for="pf-cities">Cities</label>
+          <input
+            id="pf-cities"
+            type="text"
+            placeholder="Any city"
+            [value]="cities()"
+            (input)="cities.set($any($event.target).value)"
+          />
+          <p class="hint">Optional. Remote roles skip this check.</p>
+        </div>
+
+        <fieldset class="field" style="border:0;padding:0;margin:0 0 6px">
+          <legend class="label" style="font-weight:600;margin-bottom:6px">Work mode</legend>
+          @for (mode of modeOptions; track mode.value) {
+            <label style="display:inline-flex;align-items:center;gap:6px;margin-right:16px">
+              <input
+                type="checkbox"
+                [checked]="workModes().includes(mode.value)"
+                (change)="toggleMode(mode.value, $any($event.target).checked)"
+              />
+              {{ mode.label }}
+            </label>
+          }
+          <p class="hint">None ticked means any.</p>
+        </fieldset>
       </div>
 
       <div class="modal-foot">
@@ -127,6 +178,14 @@ export class FilterProfileModal {
   protected readonly excludeWords = signal('');
   protected readonly expMin = signal('');
   protected readonly expMax = signal('');
+  protected readonly countries = signal('');
+  protected readonly cities = signal('');
+  protected readonly workModes = signal<WorkMode[]>([]);
+  protected readonly modeOptions: { value: WorkMode; label: string }[] = [
+    { value: 'REMOTE', label: 'Remote' },
+    { value: 'HYBRID', label: 'Hybrid' },
+    { value: 'ONSITE', label: 'On-site' },
+  ];
   protected readonly saving = signal(false);
   protected readonly formError = signal<string | null>(null);
   protected readonly keywordError = signal<string | null>(null);
@@ -139,7 +198,21 @@ export class FilterProfileModal {
       this.excludeWords.set(profile.excludeWords.join(', '));
       this.expMin.set(profile.expMin == null ? '' : String(profile.expMin));
       this.expMax.set(profile.expMax == null ? '' : String(profile.expMax));
+      this.countries.set((profile.countries ?? []).map(countryLabel).join(', '));
+      this.cities.set((profile.cities ?? []).join(', '));
+      this.workModes.set(profile.workModes ?? []);
+    } else {
+      // Opt-in location (decided 2026-11-21): a NEW profile starts with India
+      // filled in, which the user can clear. Existing profiles are never
+      // given a country they didn't choose.
+      this.countries.set('India');
     }
+  }
+
+  protected toggleMode(mode: WorkMode, on: boolean): void {
+    this.workModes.update((modes) =>
+      on ? [...new Set([...modes, mode])] : modes.filter((m) => m !== mode),
+    );
   }
 
   protected close(): void {
@@ -174,14 +247,21 @@ export class FilterProfileModal {
 
     this.saving.set(true);
     try {
-      await this.store.save({
+      const saved = await this.store.save({
         keywords,
         excludeWords: parseList(this.excludeWords()),
         expMin,
         expMax,
+        countries: parseList(this.countries()),
+        cities: parseList(this.cities()),
+        workModes: this.workModes(),
       });
       this.closed.emit();
-      this.toasts.ok('Preferences saved · feed rescored');
+      this.toasts.ok(
+        saved.rescore?.state === 'QUEUED'
+          ? 'Preferences saved · rescoring your feed in the background'
+          : 'Preferences saved · feed rescored',
+      );
     } catch (error) {
       const appError = error as AppError;
       this.saving.set(false);

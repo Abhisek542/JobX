@@ -52,6 +52,17 @@ public class AshbyFetcher implements AtsFetcher {
         return AtsPlatform.ASHBY;
     }
 
+
+    /** One list call carries every posting in full, so refreshing stored ones is free. */
+
+    @Override
+
+    public boolean refreshesAllStored() {
+
+        return true;
+
+    }
+
     /**
      * An unknown token is a 404, which previewBoard throws on (verified live
      * 2026-10-31, see docs/ats-api-reference.md). So an empty board is provably
@@ -128,6 +139,12 @@ public class AshbyFetcher implements AtsFetcher {
             String location = node.path("location").asText("");
             if (!location.isBlank()) {
                 job.setLocation(location.trim());
+            }
+
+            // Ashby states the work mode outright; isRemote is the older flag.
+            job.setWorkplaceType(JobLabels.workplaceType(node.path("workplaceType").asText(null)));
+            if (job.getWorkplaceType() == null && node.path("isRemote").asBoolean(false)) {
+                job.setWorkplaceType(com.jobx.enums.WorkplaceType.REMOTE);
             }
 
             // Display only. employmentType is an enum spelling ("FullTime").
