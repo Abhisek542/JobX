@@ -2,6 +2,7 @@ package com.jobx.fetcher.amazon;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobx.scorer.CountryHints;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
 import com.jobx.enums.AtsPlatform;
@@ -86,6 +87,17 @@ public class AmazonFetcher implements AtsFetcher {
     @Override
     public AtsPlatform supports() {
         return AtsPlatform.AMAZON;
+    }
+
+
+    /** One list call carries every posting in full, so refreshing stored ones is free. */
+
+    @Override
+
+    public boolean refreshesAllStored() {
+
+        return true;
+
     }
 
     /** One list call: {@code hits} is the whole country's count. */
@@ -194,6 +206,7 @@ public class AmazonFetcher implements AtsFetcher {
             location = node.path("location").asText("").trim();
         }
         job.setLocation(location.isEmpty() ? null : location);
+        job.setCountryHints(CountryHints.single(node.path("country_code").asText(null)));
 
         String description = joinSections(
                 section(null, node.path("description").asText("")),

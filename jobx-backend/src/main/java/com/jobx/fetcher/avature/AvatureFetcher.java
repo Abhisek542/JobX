@@ -415,7 +415,13 @@ public class AvatureFetcher implements AtsFetcher {
 
         if (job.getLocation() == null) {
             job.setLocation(JsonLd.location(posting));
+            job.setCountryHints(JsonLd.countryHints(posting));
+        } else {
+            // The card's location may name more places than the JSON-LD block.
+            job.setCountryHints(JsonLd.countryHints(posting).partial());
         }
+
+        JsonLd.applyExperience(posting, job);
         job.setRawJson(posting.toString());
         return true;
     }

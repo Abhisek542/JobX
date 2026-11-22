@@ -3,6 +3,7 @@ import { FilterProfileApi } from '../api/filter-profile.api';
 import { AppError } from '../models/api-error.model';
 import { FilterProfileRequest, FilterProfileResponse } from '../models/filter-profile.model';
 import { FeedStore } from '../../features/dashboard/feed.store';
+import { locationSummary } from '../util/location';
 
 @Injectable({ providedIn: 'root' })
 export class FilterProfileStore {
@@ -29,6 +30,15 @@ export class FilterProfileStore {
   readonly error = this.errorSignal.asReadonly();
 
   /**
+   * True while a large feed is being rescored in the background after a save
+   * (PUT answered QUEUED). The feed still shows the previous scores until it
+   * finishes; the rail says so.
+   */
+  private readonly rescoringSignal = signal(false);
+  readonly rescoring = this.rescoringSignal.asReadonly();
+  private pollTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
    * GET /profile/filter → 404 means the user has never set keywords. That is
    * onboarding, not a failure — no error toast (uiux_plan.md §8).
    */
@@ -43,6 +53,13 @@ export class FilterProfileStore {
     const min = profile.expMin ?? 0;
     const max = profile.expMax == null ? '∞' : profile.expMax;
     return `${min}–${max} years`;
+  });
+
+  /** "India · Bengaluru · Remote", or "Anywhere in India" when the profile narrows nothing. */
+  readonly locationLabel = computed(() => {
+    const profile = this.profileSignal();
+    const summary = profile && locationSummary(profile);
+    return summary ? `India · ${summary}` : 'Anywhere in India';
   });
 
   load(options: { force?: boolean } = {}): void {
@@ -77,6 +94,7 @@ export class FilterProfileStore {
   /** Back to the state of a fresh app boot. Called by AuthStore.clear() on sign-out. */
   reset(): void {
     this.epoch++;
+    this.stopPolling();
     this.profileSignal.set(null);
     this.loadingSignal.set(false);
     this.loadedSignal.set(false);
@@ -104,7 +122,12 @@ export class FilterProfileStore {
             this.profileSignal.set(profile);
             this.missingSignal.set(false);
             this.loadedSignal.set(true);
-            this.feed.reload();
+            if (profile.rescore?.state === 'QUEUED') {
+              this.pollRescore(epoch);
+            } else {
+              this.stopPolling();
+              this.feed.reload();
+            }
           }
           resolve(profile);
         },
@@ -112,4 +135,43 @@ export class FilterProfileStore {
       });
     });
   }
+
+  /**
+   * A large feed is rescored in the background (audit P1). Poll until the
+   * server says IDLE, then reload the feed once. Gives up after
+   * POLL_LIMIT attempts and reloads anyway — the next load picks up whatever
+   * finished. Epoch-guarded like every other async callback here.
+   */
+  private pollRescore(epoch: number, attempt = 0): void {
+    this.stopPolling();
+    this.rescoringSignal.set(true);
+    this.pollTimer = setTimeout(() => {
+      this.pollTimer = null;
+      this.api.rescoreStatus().subscribe({
+        next: (status) => {
+          if (epoch !== this.epoch) return;
+          if (status.state === 'IDLE' || attempt + 1 >= FilterProfileStore.POLL_LIMIT) {
+            this.rescoringSignal.set(false);
+            this.feed.reload();
+          } else {
+            this.pollRescore(epoch, attempt + 1);
+          }
+        },
+        error: () => {
+          if (epoch !== this.epoch) return;
+          this.rescoringSignal.set(false);
+          this.feed.reload();
+        },
+      });
+    }, FilterProfileStore.POLL_MS);
+  }
+
+  private stopPolling(): void {
+    if (this.pollTimer != null) clearTimeout(this.pollTimer);
+    this.pollTimer = null;
+    this.rescoringSignal.set(false);
+  }
+
+  static readonly POLL_MS = 2000;
+  static readonly POLL_LIMIT = 150;
 }

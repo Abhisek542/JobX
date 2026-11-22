@@ -1,5 +1,6 @@
 package com.jobx.fetcher.ashby;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Job;
 import com.jobx.entity.Company;
@@ -55,6 +56,7 @@ class AshbyFetcherTest {
         assertEquals("Senior DevOps Engineer", job.getTitle());
         // Live data has a trailing space ("Bangalore ") — must be trimmed
         assertEquals("Bangalore", job.getLocation());
+        assertEquals(new CountryHints(java.util.List.of("IN"), true), job.getCountryHints());
         assertEquals(Instant.parse("2026-06-04T12:41:40.046Z"), job.getPlatformPostedAt());
         // descriptionPlain used directly — plain text, no residual HTML tags
         assertNotNull(job.getDescription());

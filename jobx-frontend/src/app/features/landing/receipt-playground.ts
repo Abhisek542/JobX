@@ -207,16 +207,17 @@ export class ReceiptPlayground {
     if (r.excluded && r.reason === 'exclude-word') {
       return [
         { label: '× exclude word', value: 'FOUND', tone: 'bad' },
-        { label: `  contains "${r.word}"`, value: '', tone: 'bad' },
+        { label: `  ${r.field} contains "${r.word}"`, value: '', tone: 'bad' },
       ];
     }
-    const hits: ReceiptLine[] = r.hits.map((h) =>
-      h.where === 'title'
-        ? { label: `+ ${h.keyword}`, value: 'TITLE ×2', tone: 'ok' }
+    const hits: ReceiptLine[] = r.hits.map((h) => {
+      const as = h.matchedAs ? ` (as "${h.matchedAs}")` : '';
+      return h.where === 'title'
+        ? { label: `+ ${h.keyword}${as}`, value: 'TITLE', tone: 'ok' }
         : h.where === 'description'
-          ? { label: `+ ${h.keyword}`, value: 'DESC ×1', tone: 'ok' }
-          : { label: `  ${h.keyword}`, value: '—', tone: 'dim' },
-    );
+          ? { label: `+ ${h.keyword}${as}`, value: 'DESC', tone: 'ok' }
+          : { label: `  ${h.keyword}`, value: '—', tone: 'dim' };
+    });
     if (r.excluded) {
       return [...hits, { label: '× matched none of your keywords', value: '', tone: 'bad' }];
     }
@@ -225,21 +226,29 @@ export class ReceiptPlayground {
         ? job.expMax != null
           ? `${job.expMin}–${job.expMax}`
           : `${job.expMin}+`
-        : 'any';
+        : 'not stated';
+    const expLine: ReceiptLine =
+      r.experienceState === 'no_preference'
+        ? { label: '~ experience (no preference set)', value: 'ANY', tone: 'ok' }
+        : r.experienceState === 'unknown'
+          ? { label: '~ experience not stated by the job', value: 'HALF', tone: '' }
+          : {
+              label: `~ experience ${range} yrs (you ${this.expMin() ?? 0}–${this.expMax() ?? '∞'})`,
+              value: r.gapYears ? `-${r.gapYears * 10}` : 'FITS',
+              tone: r.gapYears ? 'bad' : 'ok',
+            };
     return [
       ...hits,
       {
-        label: `  keyword points (${r.weight}/${r.maxWeight})`,
+        label: `  keyword points (${r.keywordBase === 60 ? 'title' : 'description'} ${r.keywordBase} + ${r.keywordBonus})`,
         value: `${r.keywordScore}/70`,
         tone: '',
       },
-      {
-        label: `~ experience ${range} yrs (you ${this.expMin() ?? 0}–${this.expMax() ?? '∞'})`,
-        value: r.gapYears ? `-${r.gapYears * 10}` : 'FITS',
-        tone: r.gapYears ? 'bad' : 'ok',
-      },
+      expLine,
       { label: '  experience points', value: `${r.experienceScore}/30`, tone: '' },
-      { label: '× exclude words found', value: 'NONE', tone: 'ok' },
+      r.penalties.length
+        ? { label: `- description mentions ${r.penalties.map((w) => `"${w}"`).join(', ')}`, value: `-${r.penalty}`, tone: 'bad' }
+        : { label: '× exclude words found', value: 'NONE', tone: 'ok' },
     ];
   });
 

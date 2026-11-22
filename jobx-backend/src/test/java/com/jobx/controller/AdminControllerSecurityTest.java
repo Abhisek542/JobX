@@ -57,6 +57,8 @@ class AdminControllerSecurityTest {
     @MockBean
     private FetchScheduler fetchScheduler;
     @MockBean
+    private com.jobx.service.ProfileRescoreCoordinator rescoreCoordinator;
+    @MockBean
     private JwtService jwtService;
     @MockBean
     private UserRepository userRepository;

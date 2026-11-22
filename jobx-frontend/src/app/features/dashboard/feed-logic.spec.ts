@@ -6,6 +6,7 @@ import {
   band,
   clampPage,
   countByStatus,
+  explainMatch,
   filterByStatus,
   groupByCompany,
   jobLabels,
@@ -37,6 +38,12 @@ function match(over: Partial<MatchResponse> = {}): MatchResponse {
     team: null,
     employmentType: null,
     atsPlatform: 'GREENHOUSE',
+    location: null,
+    workplaceType: null,
+    explanation: null,
+    scoringVersion: 2,
+    scoredAt: '2026-08-15T09:00:00Z',
+    stale: false,
     ...over,
   };
 }
@@ -150,6 +157,59 @@ describe('sortMatches', () => {
     const input = [...feed];
     sortMatches(input, 'score');
     expect(input.map((m) => m.id)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('breaks score ties by newest, then id, whatever the input order (audit §4)', () => {
+    const tied = [
+      match({ id: 'z', score: 90, createdAt: '2026-08-15T10:00:00Z' }),
+      match({ id: 'y', score: 90, createdAt: '2026-08-16T10:00:00Z' }),
+      match({ id: 'x', score: 90, createdAt: '2026-08-15T10:00:00Z' }),
+    ];
+    expect(sortMatches(tied, 'score').map((m) => m.id)).toEqual(['y', 'x', 'z']);
+    expect(sortMatches([...tied].reverse(), 'score').map((m) => m.id)).toEqual(['y', 'x', 'z']);
+  });
+
+  it('breaks newest ties by score, then id', () => {
+    const same = '2026-08-15T10:00:00Z';
+    const tied = [
+      match({ id: 'b', score: 70, createdAt: same }),
+      match({ id: 'c', score: 90, createdAt: same }),
+      match({ id: 'a', score: 70, createdAt: same }),
+    ];
+    expect(sortMatches(tied, 'newest').map((m) => m.id)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('explainMatch', () => {
+  it('is null for a v1 row with no stored explanation', () => {
+    expect(explainMatch(match())).toBeNull();
+  });
+
+  it('lists hits, experience, penalties and location from the stored explanation', () => {
+    const lines = explainMatch(
+      match({
+        explanation: {
+          scoringVersion: 2,
+          keywordHits: [
+            { keyword: 'java', field: 'title', matchedAs: 'java' },
+            { keyword: 'kubernetes', field: 'description', matchedAs: 'k8s' },
+          ],
+          keywordPoints: 65,
+          exclusions: [{ word: 'senior', field: 'description', hard: false }],
+          exclusionPenalty: 20,
+          experience: { state: 'unknown', gapYears: 0, points: 15 },
+          location: { state: 'unknown', detail: null, countryCodes: [], cities: [], workplaceType: 'UNKNOWN' },
+        },
+      }),
+    )!;
+    expect(lines.map((l) => [l.label, l.value])).toEqual([
+      ['java', 'in title'],
+      ['kubernetes (as "k8s")', 'in description'],
+      ['Keyword points', '65/70'],
+      ['Experience not stated by the posting', '15/30'],
+      ['Description mentions "senior"', '-20'],
+      ['Location unknown — not stated by the board', '?'],
+    ]);
   });
 });
 

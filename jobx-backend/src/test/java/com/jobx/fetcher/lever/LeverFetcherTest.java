@@ -1,5 +1,6 @@
 package com.jobx.fetcher.lever;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Job;
 import com.jobx.entity.Company;
@@ -74,6 +75,18 @@ class LeverFetcherTest {
         assertEquals(29, jobs.size());
         // categories.location is null-safe mapped
         assertEquals("Bengaluru", jobs.get(0).getLocation());
+        assertEquals(new CountryHints(java.util.List.of("IN"), true), jobs.get(0).getCountryHints());
+    }
+
+    @Test
+    void countryIsCompleteOnlyForASingleLocationPosting() throws Exception {
+        List<Job> jobs = fetcher.parse("""
+                [{"id":"a","text":"One","country":"US","categories":{"location":"Remote","allLocations":["Remote"]}},
+                 {"id":"b","text":"Two","country":"SG","categories":{"location":"Singapore","allLocations":["Singapore","Bengaluru"]}}]
+                """, company);
+        assertEquals(new CountryHints(List.of("US"), true), jobs.get(0).getCountryHints());
+        // `country` is only the primary office's: Bengaluru must survive.
+        assertEquals(new CountryHints(List.of("SG"), false), jobs.get(1).getCountryHints());
     }
 
     @Test

@@ -59,4 +59,20 @@ public final class JobLabels {
         String key = cleaned.toLowerCase(Locale.ROOT).replaceAll("[\\s_-]", "");
         return EMPLOYMENT_TYPES.getOrDefault(key, cleaned);
     }
+
+    /**
+     * An ATS's own work-mode field ("remote", "OnSite", "hybrid", "on-site")
+     * as a WorkplaceType hint for Job.applyNormalizedLocation. Null for
+     * anything unrecognised, so the display string decides instead.
+     */
+    public static com.jobx.enums.WorkplaceType workplaceType(String raw) {
+        if (raw == null) return null;
+        String v = raw.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z]", "");
+        return switch (v) {
+            case "remote" -> com.jobx.enums.WorkplaceType.REMOTE;
+            case "hybrid" -> com.jobx.enums.WorkplaceType.HYBRID;
+            case "onsite", "inoffice", "office" -> com.jobx.enums.WorkplaceType.ONSITE;
+            default -> null;
+        };
+    }
 }

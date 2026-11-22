@@ -1,6 +1,7 @@
 package com.jobx.scheduler;
 
 import com.jobx.entity.Company;
+import com.jobx.entity.ExpiredJob;
 import com.jobx.entity.Job;
 import com.jobx.entity.User;
 import com.jobx.fetcher.AtsFetcher;
@@ -9,10 +10,14 @@ import com.jobx.fetcher.FetcherRegistry;
 import com.jobx.repository.CompanyRepository;
 import com.jobx.repository.ExpiredJobRepository;
 import com.jobx.repository.JobRepository;
+import com.jobx.repository.StoredJobRef;
 import com.jobx.resolve.BoardRedetector;
+import com.jobx.scorer.IndiaLocationFilter;
+import com.jobx.service.MatchingMetrics;
 import com.jobx.service.MatchingService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -20,11 +25,16 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,8 +50,19 @@ import java.util.concurrent.atomic.AtomicReference;
  *   2. Route each to the correct fetcher, telling it which postings are already
  *      known (stored or tombstoned) and how old is too old
  *   3. For each new job (not seen before by external_id, not past the TTL):
- *      a. Save the Job — one shared row per posting
- *      b. MatchingService scores it for every ACTIVE watcher of the company
+ *      a. India-only (2026-11-22): a posting IndiaLocationFilter places
+ *         outside India is tombstoned (NON_INDIA) instead of stored, so it
+ *         never reaches a feed and isn't paid for again next cycle. A posting
+ *         whose location can't be placed is kept.
+ *      b. Save the Job — one shared row per posting
+ *      c. MatchingService scores it for every ACTIVE watcher of the company
+ *   4. (V16, audit P1) For each STORED job the fetch returned again: compare
+ *      its content fingerprint; if it changed, update the stored row in place
+ *      (same id, firstSeenAt and TTL clock) and reconcile its matches, so a
+ *      changed title, description, location or experience reaches the feed
+ *      without a duplicate job or match. A stored job whose refreshed
+ *      location is now outside India is removed the way the TTL sweep
+ *      removes one (JobRetentionSweeper.removeBatch, reason NON_INDIA).
  */
 @Component
 @Slf4j
@@ -60,6 +81,18 @@ public class FetchScheduler {
     private final ObjectProvider<FetchScheduler> self;
     /** Same property JobRetentionSweeper reads, so the two can never disagree. */
     private final int ttlDays;
+    /**
+     * Stored postings re-read per board per cycle on detail-call fetchers
+     * (FetchFilter.refreshableIds). Ten per 30-minute cycle re-reads a
+     * 2,880-posting board within its six-day life.
+     */
+    private final int refreshPerBoard;
+    private final MatchingMetrics metrics;
+    /**
+     * Removes stored jobs that moved out of India. Null only in tests built
+     * with the short constructors, which never take that path.
+     */
+    private final JobRetentionSweeper retentionSweeper;
     /**
      * Companies with a fetch running right now — the per-board lock. JVM-local
      * on purpose: a Postgres advisory lock would have to hold a pool connection
@@ -97,7 +130,40 @@ public class FetchScheduler {
                           MatchingService matchingService,
                           BoardRedetector boardRedetector,
                           ObjectProvider<FetchScheduler> self,
-                          @Value("${jobx.retention.job-ttl-days:6}") int ttlDays) {
+                          int ttlDays) {
+        this(companyRepository, jobRepository, expiredJobRepository, fetcherRegistry, matchingService,
+                boardRedetector, self, ttlDays, 10, MatchingMetrics.noop(), null);
+    }
+
+    public FetchScheduler(CompanyRepository companyRepository,
+                          JobRepository jobRepository,
+                          ExpiredJobRepository expiredJobRepository,
+                          FetcherRegistry fetcherRegistry,
+                          MatchingService matchingService,
+                          BoardRedetector boardRedetector,
+                          ObjectProvider<FetchScheduler> self,
+                          int ttlDays,
+                          int refreshPerBoard,
+                          MatchingMetrics metrics) {
+        this(companyRepository, jobRepository, expiredJobRepository, fetcherRegistry, matchingService,
+                boardRedetector, self, ttlDays, refreshPerBoard, metrics, null);
+    }
+
+    @Autowired
+    public FetchScheduler(CompanyRepository companyRepository,
+                          JobRepository jobRepository,
+                          ExpiredJobRepository expiredJobRepository,
+                          FetcherRegistry fetcherRegistry,
+                          MatchingService matchingService,
+                          BoardRedetector boardRedetector,
+                          ObjectProvider<FetchScheduler> self,
+                          @Value("${jobx.retention.job-ttl-days:6}") int ttlDays,
+                          @Value("${jobx.fetch.refresh-per-board:10}") int refreshPerBoard,
+                          MatchingMetrics metrics,
+                          JobRetentionSweeper retentionSweeper) {
+        this.retentionSweeper = retentionSweeper;
+        this.refreshPerBoard = refreshPerBoard;
+        this.metrics = metrics;
         this.companyRepository = companyRepository;
         this.jobRepository = jobRepository;
         this.expiredJobRepository = expiredJobRepository;
@@ -233,6 +299,9 @@ public class FetchScheduler {
         }
 
         log.info("Fetch cycle complete");
+        // Only a cycle that got to the end counts — scheduled or manual. One
+        // that died early (the company query threw, say) skips this, so a
+        // scheduler that keeps dying ages into DOWN instead of looking busy.
         // Only a cycle that got to the end counts, scheduled or manual. One that
         // died early (the company query threw, say) skips this, so a scheduler
         // that keeps dying ages into DOWN instead of looking busy.
@@ -293,9 +362,16 @@ public class FetchScheduler {
         // after they return cost one call per tombstoned posting every cycle.
         // Two set queries per board rather than one existsBy per posting — a
         // board the size of Bosch is thousands of postings.
-        Set<String> known = new HashSet<>(jobRepository.findExternalIdsByCompany(company));
+        List<StoredJobRef> stored = jobRepository.findStoredRefsByCompany(company);
+        Set<String> known = stored.stream().map(StoredJobRef::externalId).collect(Collectors.toCollection(HashSet::new));
         known.addAll(expiredJobRepository.findExternalIdsByCompany(company));
-        FetchFilter filter = new FetchFilter(known, Instant.now().minus(Duration.ofDays(ttlDays)));
+        // Since V16 a stored posting isn't skipped forever (audit P1). Which
+        // ones are fetched again depends on what a re-read costs: nothing for
+        // list-only fetchers, a detail call each for the rest.
+        Set<String> refreshable = fetcher.get().refreshesAllStored()
+                ? stored.stream().map(StoredJobRef::externalId).collect(Collectors.toSet())
+                : refreshBudget(stored, refreshPerBoard);
+        FetchFilter filter = new FetchFilter(known, Instant.now().minus(Duration.ofDays(ttlDays)), refreshable);
 
         List<Job> fetchedJobs;
         try {
@@ -320,27 +396,61 @@ public class FetchScheduler {
     @Transactional
     public FetchResult persistFetched(Company company, User requester,
                                       FetchFilter filter, List<Job> fetchedJobs) {
-        Set<String> known = filter.knownIds();
-
-        // Re-read stored ids now that the fetch is done. The set was taken
+        // Re-read stored postings now that the fetch is done. The set was taken
         // before it, and a Workable board's detail calls can take seconds. The
         // per-board lock in fetchCompany keeps a second fetch of this board out
         // of this JVM (BUG_REPORT #11); this re-read is the cheap fallback for
-        // anything the lock can't see, so a row stored meanwhile is skipped
+        // anything the lock can't see, so a row stored meanwhile is refreshed
         // instead of tripping UNIQUE (company_id, external_id) and rolling back
         // this whole board. One query, not one per posting. Tombstones only
-        // change in the daily sweep, so they stay.
-        known.addAll(jobRepository.findExternalIdsByCompany(company));
+        // change in the daily sweep, so the pre-fetch set stays valid for them.
+        Map<String, StoredJobRef> stored = new HashMap<>();
+        for (StoredJobRef ref : jobRepository.findStoredRefsByCompany(company)) {
+            stored.put(ref.externalId(), ref);
+        }
+        Set<String> knownBeforeFetch = filter.knownIds();
+        Instant now = Instant.now();
 
-        int newCount = 0;
-        int requesterMatches = 0;
+        List<Job> newJobs = new ArrayList<>();
+        List<Job> changedJobs = new ArrayList<>();
+        List<UUID> unchangedIds = new ArrayList<>();
+        Map<UUID, Job> differing = new java.util.LinkedHashMap<>();
+        List<UUID> movedAbroad = new ArrayList<>();
+        List<ExpiredJob> nonIndia = new ArrayList<>();
+        int unknownLocation = 0;
+        Set<String> seenThisFetch = new HashSet<>();
+        int refreshed = 0;
 
         for (Job job : fetchedJobs) {
-            // Dedup against stored AND tombstoned postings. Post-V4 this is
-            // board-wide, not per-watch-row — the second user watching a board
-            // no longer re-inserts every posting. Two-call fetchers already
-            // applied this; single-call ones rely on it here.
-            if (filter.isKnown(job.getExternalId())) {
+            String externalId = job.getExternalId();
+            // A board can list one posting twice (Workable's duplicate
+            // shortcodes); the first copy wins.
+            if (externalId == null || !seenThisFetch.add(externalId)) {
+                continue;
+            }
+            job.applyNormalizedLocation();
+            job.setContentHash(job.computeContentHash());
+
+            StoredJobRef ref = stored.get(externalId);
+            if (ref != null) {
+                // Known posting, fetched again: refresh it if it changed.
+                if (job.getContentHash().equals(ref.contentHash())) {
+                    unchangedIds.add(ref.id());
+                } else if (!IndiaLocationFilter.classify(job).keep()) {
+                    // The employer moved it out of India (or it predates the
+                    // filter and its hash moved): it leaves the feed the way
+                    // an expired job does.
+                    movedAbroad.add(ref.id());
+                } else {
+                    // Loaded in one batch below. A pre-V16 row (null hash)
+                    // lands here once, to get its fingerprint and location.
+                    differing.put(ref.id(), job);
+                }
+                continue;
+            }
+
+            // Tombstoned (or stored before the fetch and swept since): never re-added.
+            if (knownBeforeFetch.contains(externalId)) {
                 continue;
             }
 
@@ -351,13 +461,75 @@ public class FetchScheduler {
                 continue;
             }
 
-            // New job — save it (once, shared by all watchers)
-            Job saved = jobRepository.save(job);
-            known.add(job.getExternalId());
-            newCount++;
+            // India-only. Tombstoned rather than skipped, so the next cycle
+            // doesn't treat it as new (and pay a detail call) all over again.
+            IndiaLocationFilter.Verdict verdict = IndiaLocationFilter.classify(job);
+            if (!verdict.keep()) {
+                nonIndia.add(nonIndiaTombstone(company, job, now));
+                continue;
+            }
+            if (verdict == IndiaLocationFilter.Verdict.UNKNOWN) {
+                unknownLocation++;
+            }
 
-            requesterMatches += matchingService.scoreForActiveWatchers(company, saved, requester);
+            // New job — save it (once, shared by all watchers)
+            job.setLastCheckedAt(now);
+            newJobs.add(jobRepository.save(job));
         }
+
+        if (!differing.isEmpty()) {
+            // One query for every differing row, not one per posting: the first
+            // cycle after V16 sees every stored posting here (no hash yet).
+            for (Job current : jobRepository.findAllById(differing.keySet())) {
+                Job fresh = differing.get(current.getId());
+                String oldTitle = current.getTitle();
+                String oldApplyUrl = current.getApplyUrl();
+                boolean scoringChanged = current.refreshFrom(fresh);
+                current.setLastCheckedAt(now);
+                if (scoringChanged) {
+                    // Only a real scoring change dates existing scores (stale flag).
+                    current.setLastChangedAt(now);
+                    changedJobs.add(current);
+                }
+                jobRepository.save(current);
+                if (!java.util.Objects.equals(oldTitle, current.getTitle())
+                        || !java.util.Objects.equals(oldApplyUrl, current.getApplyUrl())) {
+                    matchingService.refreshDenormalizedFields(current);
+                }
+                refreshed++;
+            }
+            // A row missing from the result was swept between the two reads;
+            // its tombstone keeps it out next cycle.
+        }
+        if (!unchangedIds.isEmpty()) {
+            jobRepository.markChecked(unchangedIds, now);
+        }
+        if (!nonIndia.isEmpty()) {
+            expiredJobRepository.saveAll(nonIndia);
+        }
+        int removedAbroad = 0;
+        if (!movedAbroad.isEmpty()) {
+            if (retentionSweeper == null) {
+                throw new IllegalStateException("FetchScheduler built without a JobRetentionSweeper");
+            }
+            List<Job> abroad = jobRepository.findAllById(movedAbroad);
+            if (!abroad.isEmpty()) {
+                retentionSweeper.removeBatch(abroad, ExpiredJob.Reason.NON_INDIA);
+                removedAbroad = abroad.size();
+            }
+        }
+        int newCount = newJobs.size();
+        int requesterMatches = newJobs.isEmpty() ? 0 : matchingService.scoreNewJobs(company, newJobs, requester);
+        MatchingService.RescoreResult reconciled = changedJobs.isEmpty()
+                ? MatchingService.RescoreResult.NONE
+                : matchingService.reconcileChangedJobs(company, changedJobs);
+
+        metrics.fetched("new", newCount);
+        metrics.fetched("refreshed", refreshed);
+        metrics.fetched("unchanged", unchangedIds.size());
+        metrics.fetched("dropped_non_india", nonIndia.size());
+        metrics.fetched("unknown_location", unknownLocation);
+        metrics.fetched("removed_non_india", removedAbroad);
 
         // Update last fetched timestamp (also the manual-fetch cooldown anchor,
         // now shared by every watcher of the board)
@@ -376,7 +548,48 @@ public class FetchScheduler {
         if (newCount > 0) {
             log.info("New jobs for {}: {}", company.getDisplayName(), newCount);
         }
+        if (!nonIndia.isEmpty() || unknownLocation > 0 || removedAbroad > 0) {
+            // Per board, so a board where everything got dropped stands out.
+            log.info("India filter for {}: kept {} new ({} with no placeable location), "
+                            + "dropped {} outside India, removed {} stored that moved abroad",
+                    company.getDisplayName(), newCount, unknownLocation, nonIndia.size(), removedAbroad);
+        }
+        if (refreshed > 0) {
+            log.info("Refreshed {} changed postings for {} ({} needed rescoring: {} created, {} updated, {} removed)",
+                    refreshed, company.getDisplayName(), changedJobs.size(),
+                    reconciled.created(), reconciled.updated(), reconciled.removed());
+        }
         return FetchResult.success(newCount, requesterMatches);
+    }
+
+    private static ExpiredJob nonIndiaTombstone(Company company, Job job, Instant now) {
+        ExpiredJob tombstone = new ExpiredJob();
+        tombstone.setCompany(company);
+        tombstone.setExternalId(job.getExternalId());
+        tombstone.setPostedAt(job.getPlatformPostedAt());
+        tombstone.setExpiredAt(now);
+        tombstone.setReason(ExpiredJob.Reason.NON_INDIA);
+        tombstone.setClassifierVersion(IndiaLocationFilter.CLASSIFIER_VERSION);
+        return tombstone;
+    }
+
+    /**
+     * The stored postings a detail-call fetcher re-reads this cycle: every one
+     * with no description (an earlier detail call failed, so it was never
+     * enriched), plus the {@code budget} least-recently-checked others.
+     */
+    static Set<String> refreshBudget(List<StoredJobRef> stored, int budget) {
+        Set<String> out = new HashSet<>();
+        List<StoredJobRef> rest = new ArrayList<>();
+        for (StoredJobRef ref : stored) {
+            if (ref.incomplete()) out.add(ref.externalId());
+            else rest.add(ref);
+        }
+        rest.stream()
+                .sorted(Comparator.comparing(StoredJobRef::checkedClock, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .limit(Math.max(0, budget))
+                .forEach(ref -> out.add(ref.externalId()));
+        return out;
     }
 
     /**

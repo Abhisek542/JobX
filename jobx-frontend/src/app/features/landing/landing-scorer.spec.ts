@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SampleJob, containsWord, scoreJob } from './landing-scorer';
+import vectors from '../../../../../shared/scoring-vectors.json';
+import { SCORING_VERSION, SampleJob, containsWord, scoreJob } from './landing-scorer';
 
 const job = (over: Partial<SampleJob> = {}): SampleJob => ({
   title: 'Senior Backend Java Engineer',
@@ -9,7 +10,7 @@ const job = (over: Partial<SampleJob> = {}): SampleJob => ({
   ...over,
 });
 
-describe('containsWord (mirrors MatchScorer.containsWord)', () => {
+describe('containsWord (mirrors TextMatch.containsWord)', () => {
   it('matches whole words only', () => {
     expect(containsWord('we use javascript', 'java')).toBe(false);
     expect(containsWord('java and spring', 'java')).toBe(true);
@@ -22,39 +23,60 @@ describe('containsWord (mirrors MatchScorer.containsWord)', () => {
     expect(containsWord('asp.net core', '.net')).toBe(true);
   });
 
+  it('uses a Unicode word class, not ASCII', () => {
+    expect(containsWord('nos cafés', 'café')).toBe(false);
+    expect(containsWord('le café', 'café')).toBe(true);
+  });
+
   it('is case-insensitive on the keyword and ignores blanks', () => {
     expect(containsWord('kotlin services', 'Kotlin')).toBe(true);
     expect(containsWord('anything', '   ')).toBe(false);
   });
 });
 
-describe('scoreJob (mirrors MatchScorer.score)', () => {
-  it('hard-excludes on any exclude word', () => {
+describe('scoreJob (mirrors MatchScorer v2)', () => {
+  it('drops a role whose title holds an exclude word', () => {
+    const r = scoreJob(job(), ['java'], ['senior'], 4, 7);
+    expect(r).toEqual({ excluded: true, reason: 'exclude-word', word: 'senior', field: 'title' });
+  });
+
+  it('only penalises an exclude word found in the description', () => {
     const r = scoreJob(job(), ['java'], ['remote'], 4, 7);
-    expect(r).toEqual({ excluded: true, reason: 'exclude-word', word: 'remote' });
+    if (r.excluded) throw new Error('should match');
+    expect(r.penalties).toEqual(['remote']);
+    expect(r.total).toBe(60 + 30 - 20);
   });
 
   it('drops a role that matches none of the keywords', () => {
     const r = scoreJob(job(), ['golang'], [], 4, 7);
-    expect(r.excluded).toBe(true);
     expect(r.excluded && r.reason).toBe('no-keyword');
   });
 
-  it('weighs a title hit double and caps keyword points at 70', () => {
-    // backend + java in title (2+2), spring + remote in description (1+1) → 6/8
-    const r = scoreJob(job(), ['backend', 'java', 'spring', 'remote'], [], 4, 7);
+  it('scores by the strongest hit plus a capped bonus', () => {
+    // title hits backend + java (2+2), description spring + postgres (1+1):
+    // base 60, extra weight 4 → +20, capped at +10
+    const r = scoreJob(job(), ['backend', 'java', 'spring', 'postgres'], [], 4, 7);
     if (r.excluded) throw new Error('should match');
-    expect(r.weight).toBe(6);
-    expect(r.maxWeight).toBe(8);
-    expect(r.keywordScore).toBe(Math.round(70 * 0.75));
+    expect(r.keywordBase).toBe(60);
+    expect(r.keywordBonus).toBe(10);
+    expect(r.keywordScore).toBe(70);
   });
 
-  it('treats a null job bound as open — 5+ years fits a 4–7 profile', () => {
-    const r = scoreJob(job(), ['java'], [], 4, 7);
+  it('reports an alias hit under the user keyword', () => {
+    const r = scoreJob(job(), ['postgresql'], [], null, null);
     if (r.excluded) throw new Error('should match');
-    expect(r.gapYears).toBe(0);
-    expect(r.experienceScore).toBe(30);
-    expect(r.total).toBe(70 + 30);
+    expect(r.hits[0]).toEqual({
+      keyword: 'postgresql',
+      where: 'description',
+      matchedAs: 'postgres',
+    });
+  });
+
+  it('gives half credit when the job publishes no experience', () => {
+    const r = scoreJob(job({ expMin: null }), ['java'], [], 4, 7);
+    if (r.excluded) throw new Error('should match');
+    expect(r.experienceState).toBe('unknown');
+    expect(r.experienceScore).toBe(15);
   });
 
   it('takes 10 points per year outside the range, never below zero', () => {
@@ -62,16 +84,48 @@ describe('scoreJob (mirrors MatchScorer.score)', () => {
     if (under.excluded) throw new Error('should match');
     expect(under.gapYears).toBe(3);
     expect(under.experienceScore).toBe(0);
+  });
+});
 
-    const over = scoreJob(job({ expMin: 2, expMax: 4 }), ['java'], [], 6, 9);
-    if (over.excluded) throw new Error('should match');
-    expect(over.gapYears).toBe(2);
-    expect(over.experienceScore).toBe(10);
+describe('shared/scoring-vectors.json (also run by SharedScoringVectorsTest)', () => {
+  it('is for this scoring version', () => {
+    expect(vectors.scoringVersion).toBe(SCORING_VERSION);
   });
 
-  it('scores the full 30 when the user leaves their range open', () => {
-    const r = scoreJob(job({ expMin: 12 }), ['java'], [], null, null);
-    if (r.excluded) throw new Error('should match');
-    expect(r.experienceScore).toBe(30);
-  });
+  type V = {
+    name: string;
+    profile: { keywords: string[]; excludeWords?: string[]; expMin?: number; expMax?: number };
+    job: {
+      title: string;
+      description: string;
+      employmentType?: string;
+      expMin?: number;
+      expMax?: number;
+    };
+    expect: { excluded: boolean; score: number; matchedKeywords: string[] };
+  };
+
+  for (const v of vectors.vectors as V[]) {
+    it(v.name, () => {
+      const r = scoreJob(
+        {
+          title: v.job.title,
+          description: v.job.description,
+          employmentType: v.job.employmentType ?? null,
+          expMin: v.job.expMin ?? null,
+          expMax: v.job.expMax ?? null,
+        },
+        v.profile.keywords,
+        v.profile.excludeWords ?? [],
+        v.profile.expMin ?? null,
+        v.profile.expMax ?? null,
+      );
+      expect(r.excluded).toBe(v.expect.excluded);
+      expect(r.excluded ? 0 : r.total).toBe(v.expect.score);
+      const matched = r.excluded
+        ? []
+        : r.hits.filter((h) => h.where !== 'none').map((h) => h.keyword);
+      expect(matched).toEqual(v.expect.matchedKeywords);
+    });
+  }
 });

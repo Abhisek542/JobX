@@ -2,6 +2,7 @@ package com.jobx.fetcher.workable;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jobx.scorer.CountryHints;
 import com.jobx.entity.Job;
 import com.jobx.entity.Company;
 import com.jobx.enums.AtsPlatform;
@@ -144,6 +145,17 @@ public class WorkableFetcher implements AtsFetcher {
             if (!location.isBlank()) {
                 job.setLocation(location);
             }
+
+            // locations[] names every office with a countryCode; the flat
+            // `country` is the fallback for an item without it.
+            List<String> countries = new java.util.ArrayList<>();
+            for (JsonNode loc : node.path("locations")) {
+                String code = loc.path("countryCode").asText("");
+                countries.add(code.isBlank() ? loc.path("country").asText("") : code);
+            }
+            job.setCountryHints(countries.isEmpty()
+                    ? CountryHints.single(country)
+                    : CountryHints.of(countries, true));
 
             // Display only. The widget list item has both as plain strings.
             job.setDepartment(JobLabels.clean(node.path("department").asText(null)));

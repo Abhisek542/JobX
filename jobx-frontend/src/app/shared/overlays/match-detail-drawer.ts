@@ -6,7 +6,8 @@ import {
   MatchStatus,
 } from '../../core/models/match.model';
 import { absoluteTime, relTime } from '../../core/util/time';
-import { band, jobLabels } from '../../features/dashboard/feed-logic';
+import { band, explainMatch, jobLabels } from '../../features/dashboard/feed-logic';
+import { workModeLabel } from '../../core/util/location';
 import { CompanyLogo } from '../ui/company-logo';
 import { Icon } from '../ui/icon';
 import { OverlayShell } from './overlay-shell';
@@ -22,8 +23,9 @@ const STATUS_LABEL: Record<MatchStatus, string> = {
  * "View details" (uiux_plan.md §7).
  *
  * Built ONLY from MatchResponse fields plus the real applyUrl, and it says so:
- * there is no GET /matches/{id}, and the list DTO carries no description,
- * location or employer posting date. Opening this drawer does NOT mutate status
+ * there is no GET /matches/{id}, and the list DTO carries no description or
+ * employer posting date. Location and the score explanation come from the
+ * backend since scoring v2 (V16). Opening this drawer does NOT mutate status
  * — SEEN means "the user chose to keep this" (uiux_plan.md §3).
  */
 @Component({
@@ -65,10 +67,35 @@ const STATUS_LABEL: Record<MatchStatus, string> = {
           <div class="score-bar">
             <i [style.width.%]="match().score" [style.background]="scoreBand().color"></i>
           </div>
-          <div class="fine">
-            Up to 70 points from keyword overlap, up to 30 from how close the experience range sits
-            to yours.
-          </div>
+          @if (match().stale) {
+            <div class="fine" style="color:var(--warn)">
+              This score is a snapshot — it was computed before your preferences or the posting
+              last changed, so it may not match what you'd get today.
+            </div>
+          }
+        </div>
+
+        <div class="dsec">
+          <h4>Why this score</h4>
+          @if (why(); as lines) {
+            @for (line of lines; track $index) {
+              <div class="kv">
+                <span>{{ line.label }}</span>
+                <b
+                  [style.color]="
+                    line.tone === 'ok' ? 'var(--good)' : line.tone === 'bad' ? 'var(--bad)' : null
+                  "
+                  [style.opacity]="line.tone === 'dim' ? 0.7 : null"
+                  >{{ line.value }}</b
+                >
+              </div>
+            }
+          } @else {
+            <div class="fine">
+              Scored before explanations were recorded. Up to 70 points from keywords, up to 30
+              from experience.
+            </div>
+          }
         </div>
 
         <div class="dsec">
@@ -88,6 +115,9 @@ const STATUS_LABEL: Record<MatchStatus, string> = {
           <h4>Details</h4>
           <div class="kv"><span>Status</span><b>{{ statusLabel() }}</b></div>
           <div class="kv">
+            <span>Location</span><b>{{ locationText() }}</b>
+          </div>
+          <div class="kv">
             <span>Found by Jobx</span><b [title]="absolute()">{{ found() }}</b>
           </div>
           <div class="kv"><span>Match ID</span><b class="mono">{{ match().id }}</b></div>
@@ -96,7 +126,7 @@ const STATUS_LABEL: Record<MatchStatus, string> = {
         <div class="note">
           <app-icon name="info" size="sm" />
           <div>
-            Full description, location and the employer's own posting date aren't shown here —
+            The full description and the employer's own posting date aren't shown here —
             <code>GET /matches</code> doesn't return them and there is no detail endpoint yet. The
             apply link opens the real posting.
           </div>
@@ -144,4 +174,11 @@ export class MatchDetailDrawer {
   protected readonly found = computed(() => relTime(this.match().createdAt));
   protected readonly absolute = computed(() => absoluteTime(this.match().createdAt));
   protected readonly isApplied = computed(() => this.match().status === 'APPLIED');
+  protected readonly why = computed(() => explainMatch(this.match()));
+  protected readonly locationText = computed(() => {
+    const m = this.match();
+    const mode = workModeLabel(m.workplaceType);
+    const parts = [m.location, mode && !(m.location ?? '').toLowerCase().includes(mode.toLowerCase()) ? mode : null];
+    return parts.filter(Boolean).join(' · ') || 'Location not listed';
+  });
 }

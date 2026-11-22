@@ -1,5 +1,6 @@
 package com.jobx.fetcher.amazon;
 
+import com.jobx.scorer.CountryHints;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.jobx.entity.Company;
 import com.jobx.entity.Job;
@@ -68,6 +69,7 @@ class AmazonFetcherTest {
         assertEquals("https://www.amazon.jobs/en/jobs/10604110/tax-analyst-ii-gst-tax-compliance-international-indirect-tax-team",
                 first.getApplyUrl());
         assertEquals("Bengaluru, Karnataka, IND", first.getLocation());
+        assertEquals(new CountryHints(java.util.List.of("IN"), true), first.getCountryHints());
         assertEquals(Instant.parse("2026-11-13T00:00:00Z"), first.getPlatformPostedAt());
         assertEquals("Finance & Accounting", first.getDepartment());
         assertEquals("Full-time", first.getEmploymentType());

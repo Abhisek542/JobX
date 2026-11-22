@@ -9,8 +9,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A tombstone for a job Jobx deliberately dropped once it passed the retention
- * window (see {@code V5__job_ttl.sql}).
+ * A tombstone for a job Jobx deliberately dropped: once it passed the retention
+ * window (see {@code V5__job_ttl.sql}), or because it is outside India
+ * ({@code V17__india_only.sql}, {@link Reason#NON_INDIA}).
  *
  * This exists purely so the deletion sticks. FetchScheduler dedups on
  * (company, externalId) against the jobs table, so a posting that is still
@@ -46,4 +47,24 @@ public class ExpiredJob {
 
     @Column(name = "expired_at", nullable = false, updatable = false)
     private Instant expiredAt = Instant.now();
+
+    /** Why the posting was dropped (V17). Every pre-V17 row is TTL. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "reason", nullable = false)
+    private Reason reason = Reason.TTL;
+
+    /**
+     * IndiaLocationFilter.CLASSIFIER_VERSION that rejected a NON_INDIA posting;
+     * null for TTL. Tombstones from an older version are cleared at startup so
+     * the posting is judged again.
+     */
+    @Column(name = "classifier_version")
+    private Integer classifierVersion;
+
+    public enum Reason {
+        /** Past the six-day retention window (JobRetentionSweeper). */
+        TTL,
+        /** Located outside India (IndiaLocationFilter), never stored or since removed. */
+        NON_INDIA
+    }
 }

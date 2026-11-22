@@ -3,7 +3,9 @@ package com.jobx.controller;
 import com.jobx.dto.MatchResponse;
 import com.jobx.dto.UpdateMatchStatusRequest;
 import com.jobx.entity.Match;
+import com.jobx.entity.FilterProfile;
 import com.jobx.entity.User;
+import com.jobx.repository.FilterProfileRepository;
 import com.jobx.repository.MatchRepository;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +14,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -29,11 +32,19 @@ import java.util.UUID;
 public class MatchController {
 
     private final MatchRepository matchRepository;
+    private final FilterProfileRepository filterProfileRepository;
 
+    /**
+     * The whole feed in relevance order: score DESC, createdAt DESC, id ASC —
+     * the same deterministic order MatchScorer.rank and the frontend's "Best
+     * match" sort use (audit §4). The frontend re-sorts locally for "Newest".
+     */
     @GetMapping
     public List<MatchResponse> list(@AuthenticationPrincipal User user) {
-        return matchRepository.findByUserOrderByCreatedAtDesc(user).stream()
-                .map(MatchResponse::from)
+        Instant profileUpdatedAt = filterProfileRepository.findByUser(user)
+                .map(FilterProfile::getUpdatedAt).orElse(null);
+        return matchRepository.findByUserOrderByScoreDescCreatedAtDescIdAsc(user).stream()
+                .map(m -> MatchResponse.from(m, profileUpdatedAt))
                 .toList();
     }
 

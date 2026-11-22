@@ -157,7 +157,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       <app-empty-state
         icon="star"
         heading="Add your first company"
-        body="Jobx only reads boards you're watching. Add a company and Jobx checks its careers page every 30 minutes — you see new roles before they reach the aggregators."
+        body="Jobx only reads boards you're watching, and keeps the roles located in India. Add a company and Jobx checks its careers page every 30 minutes — you see new roles before they reach the aggregators."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openAddCompany()">
           {{ catalog.addLabel() }}
@@ -167,7 +167,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       <app-empty-state
         icon="sliders"
         heading="Set your keywords"
-        body="Nothing can be scored until Jobx knows what you're looking for. Matching is OR-based — one keyword is enough to start, and extra keywords only add reach."
+        body="Nothing can be scored until Jobx knows what you're looking for. Jobx tracks roles in India; matching is OR-based — one keyword is enough to start, and extra keywords only add reach."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openPreferences()">
           Set your keywords

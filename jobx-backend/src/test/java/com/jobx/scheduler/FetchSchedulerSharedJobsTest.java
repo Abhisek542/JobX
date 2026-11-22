@@ -1,6 +1,7 @@
 package com.jobx.scheduler;
 
 import com.jobx.entity.Company;
+import com.jobx.entity.ExpiredJob;
 import com.jobx.entity.Job;
 import com.jobx.entity.User;
 import com.jobx.enums.AtsPlatform;
@@ -10,6 +11,9 @@ import com.jobx.fetcher.FetcherRegistry;
 import com.jobx.repository.CompanyRepository;
 import com.jobx.repository.ExpiredJobRepository;
 import com.jobx.repository.JobRepository;
+import com.jobx.repository.StoredJobRef;
+import com.jobx.scorer.IndiaLocationFilter;
+import com.jobx.service.MatchingMetrics;
 import com.jobx.service.MatchingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,6 +53,7 @@ class FetchSchedulerSharedJobsTest {
     private MatchingService matchingService;
     private AtsFetcher fetcher;
     private ExpiredJobRepository expiredJobRepository;
+    private FetcherRegistry fetcherRegistry;
     private FetchScheduler scheduler;
 
     private Company company;
@@ -60,10 +65,10 @@ class FetchSchedulerSharedJobsTest {
         companyRepository = mock(CompanyRepository.class);
         jobRepository = mock(JobRepository.class);
         matchingService = mock(MatchingService.class);
-        FetcherRegistry fetcherRegistry = mock(FetcherRegistry.class);
+        fetcherRegistry = mock(FetcherRegistry.class);
         fetcher = mock(AtsFetcher.class);
         expiredJobRepository = mock(ExpiredJobRepository.class);
-        when(jobRepository.findExternalIdsByCompany(any())).thenReturn(Set.of());
+        when(jobRepository.findStoredRefsByCompany(any())).thenReturn(List.of());
         when(expiredJobRepository.findExternalIdsByCompany(any())).thenReturn(Set.of());
         ObjectProvider<FetchScheduler> self = mock(ObjectProvider.class);
 
@@ -94,7 +99,7 @@ class FetchSchedulerSharedJobsTest {
         verify(jobRepository, times(1)).save(posting);
         // The fan-out happens exactly once, from the single shared row —
         // MatchingService owns per-watcher scoring
-        verify(matchingService, times(1)).scoreForActiveWatchers(company, posting, null);
+        verify(matchingService, times(1)).scoreNewJobs(company, List.of(posting), null);
     }
 
     /**
@@ -110,9 +115,9 @@ class FetchSchedulerSharedJobsTest {
         scheduler.fetchCompany(company, null);
 
         InOrder inOrder = inOrder(jobRepository, fetcher, companyRepository);
-        inOrder.verify(jobRepository).findExternalIdsByCompany(company);   // dedup set
+        inOrder.verify(jobRepository).findStoredRefsByCompany(company);    // dedup set
         inOrder.verify(fetcher).fetch(eq(company), any());
-        inOrder.verify(jobRepository).findExternalIdsByCompany(company);   // post-fetch re-read
+        inOrder.verify(jobRepository).findStoredRefsByCompany(company);    // post-fetch re-read
         inOrder.verify(jobRepository).save(posting);
         inOrder.verify(companyRepository).save(company);                   // health stamp
     }
@@ -147,16 +152,20 @@ class FetchSchedulerSharedJobsTest {
     }
 
     @Test
-    void aKnownPostingIsNeitherReinsertedNorRescored() {
+    void anUnchangedKnownPostingIsNeitherReinsertedNorRescored() {
         // Board-wide dedup: pre-V4 this check was scoped to one user's watch
         // row, so a second watcher's first cycle re-inserted the whole board.
-        when(jobRepository.findExternalIdsByCompany(company)).thenReturn(Set.of("4001"));
+        // Since V16 it is compared by fingerprint, and an identical one is only
+        // stamped as checked.
+        UUID id = UUID.randomUUID();
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(ref(id, "4001", hashOf(posting))));
 
         FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
 
         assertEquals(0, result.newJobs());
         assertFalse(result.failed());
         verify(jobRepository, never()).save(any(Job.class));
+        verify(jobRepository).markChecked(eq(List.of(id)), any());
         verifyNoInteractions(matchingService);
     }
 
@@ -167,7 +176,7 @@ class FetchSchedulerSharedJobsTest {
      */
     @Test
     void theFetcherIsToldAboutStoredAndTombstonedPostingsBeforeItFetches() {
-        when(jobRepository.findExternalIdsByCompany(company)).thenReturn(Set.of("stored"));
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(ref(UUID.randomUUID(), "stored", "h")));
         when(expiredJobRepository.findExternalIdsByCompany(company)).thenReturn(Set.of("tombstoned"));
         // Return nothing: the filter's set is live and the scheduler adds each
         // saved id to it, which would muddy what the fetcher was handed.
@@ -178,7 +187,7 @@ class FetchSchedulerSharedJobsTest {
 
         ArgumentCaptor<FetchFilter> filter = ArgumentCaptor.forClass(FetchFilter.class);
         verify(fetcher).fetch(eq(company), filter.capture());
-        assertTrue(filter.getValue().isKnown("stored"));
+        assertTrue(filter.getValue().knownIds().contains("stored"));
         assertTrue(filter.getValue().isKnown("tombstoned"));
         assertFalse(filter.getValue().isKnown("4001"));
 
@@ -202,7 +211,7 @@ class FetchSchedulerSharedJobsTest {
 
         // Stored ids: once for the fetcher, once more after the fetch.
         // Tombstones: once. None of it scales with the posting count.
-        verify(jobRepository, times(2)).findExternalIdsByCompany(company);
+        verify(jobRepository, times(2)).findStoredRefsByCompany(company);
         verify(expiredJobRepository, times(1)).findExternalIdsByCompany(company);
     }
 
@@ -211,9 +220,9 @@ class FetchSchedulerSharedJobsTest {
         // The first read (handed to the fetcher) predates the fetch; by the time
         // it returns, a concurrent "Check now" has stored 4001. Saving it again
         // would trip UNIQUE (company_id, external_id) and roll back the board.
-        when(jobRepository.findExternalIdsByCompany(company))
-                .thenReturn(Set.of())
-                .thenReturn(Set.of("4001"));
+        when(jobRepository.findStoredRefsByCompany(company))
+                .thenReturn(List.of())
+                .thenReturn(List.of(ref(UUID.randomUUID(), "4001", hashOf(posting))));
 
         FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
 
@@ -367,11 +376,234 @@ class FetchSchedulerSharedJobsTest {
     void manualCheckCountsOnlyTheRequestersMatches() {
         User requester = new User();
         requester.setId(UUID.randomUUID());
-        when(matchingService.scoreForActiveWatchers(company, posting, requester)).thenReturn(1);
+        when(matchingService.scoreNewJobs(company, List.of(posting), requester)).thenReturn(1);
 
         FetchScheduler.FetchResult result = scheduler.fetchCompany(company, requester);
 
         assertEquals(1, result.newMatchesForOwner());
-        verify(matchingService).scoreForActiveWatchers(company, posting, requester);
+        verify(matchingService).scoreNewJobs(company, List.of(posting), requester);
+    }
+
+    // ── V16: refreshing known postings (audit P1) ────────────────────────────
+
+    private static StoredJobRef ref(UUID id, String externalId, String hash) {
+        return new StoredJobRef(id, externalId, hash, null, Instant.parse("2026-11-20T00:00:00Z"), false);
+    }
+
+    private static String hashOf(Job job) {
+        Job copy = new Job();
+        copy.setTitle(job.getTitle());
+        copy.setDescription(job.getDescription());
+        copy.setLocation(job.getLocation());
+        copy.setApplyUrl(job.getApplyUrl());
+        copy.setExpMin(job.getExpMin());
+        copy.setExpMax(job.getExpMax());
+        copy.applyNormalizedLocation();
+        return copy.computeContentHash();
+    }
+
+    private Job stored(UUID id, String title) {
+        Job job = new Job();
+        job.setId(id);
+        job.setCompany(company);
+        job.setExternalId("4001");
+        job.setTitle(title);
+        job.setApplyUrl("https://boards.greenhouse.io/razorpay/jobs/4001");
+        job.setFirstSeenAt(Instant.parse("2026-11-18T00:00:00Z"));
+        job.setPlatformPostedAt(Instant.parse("2026-11-17T00:00:00Z"));
+        return job;
+    }
+
+    @Test
+    void aChangedKnownPostingIsUpdatedInPlaceAndItsMatchesReconciled() {
+        UUID id = UUID.randomUUID();
+        Job current = stored(id, "Backend Engineer");
+        posting.setApplyUrl(current.getApplyUrl());
+        posting.setDescription("Now requires Kafka. 3-5 years of experience.");
+        posting.setExpMin(3);
+        posting.setExpMax(5);
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(ref(id, "4001", "old-hash")));
+        when(jobRepository.findAllById(any())).thenReturn(List.of(current));
+        when(matchingService.reconcileChangedJobs(any(), any())).thenReturn(MatchingService.RescoreResult.NONE);
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        // Same row, new content: no duplicate job, no "new" job.
+        assertEquals(0, result.newJobs());
+        verify(jobRepository, never()).save(posting);
+        verify(jobRepository).save(current);
+        assertEquals("Senior Backend Engineer (Java)", current.getTitle());
+        assertEquals("Now requires Kafka. 3-5 years of experience.", current.getDescription());
+        assertEquals(3, current.getExpMin());
+        assertNotNull(current.getLastChangedAt());
+        verify(jobRepository, never()).findById(any());
+        // Identity and the TTL clock are untouched.
+        assertEquals(id, current.getId());
+        assertEquals(Instant.parse("2026-11-18T00:00:00Z"), current.getFirstSeenAt());
+        assertEquals(Instant.parse("2026-11-17T00:00:00Z"), current.getPlatformPostedAt());
+        // Matches follow: rescored, and their denormalized title updated.
+        verify(matchingService).reconcileChangedJobs(company, List.of(current));
+        verify(matchingService).refreshDenormalizedFields(current);
+        verify(matchingService, never()).scoreNewJobs(any(), any(), any());
+    }
+
+    @Test
+    void aDisplayOnlyChangeUpdatesTheJobWithoutRescoring() {
+        UUID id = UUID.randomUUID();
+        Job current = stored(id, posting.getTitle());
+        posting.setApplyUrl(current.getApplyUrl());
+        current.applyNormalizedLocation();
+        posting.setDepartment("Engineering"); // display only
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(ref(id, "4001", "old-hash")));
+        when(jobRepository.findAllById(any())).thenReturn(List.of(current));
+
+        scheduler.fetchCompany(company, null);
+
+        assertEquals("Engineering", current.getDepartment());
+        verify(jobRepository).save(current);
+        assertNull(current.getLastChangedAt(), "a display-only change must not date the scores");
+        verify(matchingService, never()).reconcileChangedJobs(any(), any());
+        verify(matchingService, never()).refreshDenormalizedFields(any());
+    }
+
+    @Test
+    void aListOnlyFetcherIsAskedForEveryStoredPostingAgain() {
+        when(fetcher.refreshesAllStored()).thenReturn(true);
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(
+                ref(UUID.randomUUID(), "a", "h"), ref(UUID.randomUUID(), "b", "h")));
+        when(expiredJobRepository.findExternalIdsByCompany(company)).thenReturn(Set.of("gone"));
+        when(fetcher.fetch(eq(company), any())).thenReturn(List.of());
+
+        scheduler.fetchCompany(company, null);
+
+        ArgumentCaptor<FetchFilter> filter = ArgumentCaptor.forClass(FetchFilter.class);
+        verify(fetcher).fetch(eq(company), filter.capture());
+        assertFalse(filter.getValue().isKnown("a"));
+        assertFalse(filter.getValue().isKnown("b"));
+        // A tombstone is never refreshable.
+        assertTrue(filter.getValue().isKnown("gone"));
+    }
+
+    @Test
+    void aDetailCallFetcherGetsABoundedRefreshBudget() {
+        when(fetcher.refreshesAllStored()).thenReturn(false);
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(
+                new StoredJobRef(UUID.randomUUID(), "fresh", "h", Instant.parse("2026-11-21T00:00:00Z"), Instant.parse("2026-11-01T00:00:00Z"), false),
+                new StoredJobRef(UUID.randomUUID(), "stale", "h", Instant.parse("2026-11-02T00:00:00Z"), Instant.parse("2026-11-01T00:00:00Z"), false),
+                new StoredJobRef(UUID.randomUUID(), "neverChecked", "h", null, Instant.parse("2026-11-01T12:00:00Z"), false),
+                new StoredJobRef(UUID.randomUUID(), "noDescription", "h", Instant.parse("2026-11-21T00:00:00Z"), Instant.parse("2026-11-20T00:00:00Z"), true)));
+
+        java.util.Set<String> budget = FetchScheduler.refreshBudget(
+                jobRepository.findStoredRefsByCompany(company), 2);
+
+        // The two least-recently-checked, plus every incomplete one regardless of budget.
+        assertEquals(Set.of("stale", "neverChecked", "noDescription"), budget);
+    }
+
+    @Test
+    void aPreV16RowIsBackfilledWithoutFlaggingItsMatchesStale() {
+        // First cycle after the migration: no hash, no normalized location.
+        UUID id = UUID.randomUUID();
+        Job legacy = stored(id, posting.getTitle());
+        legacy.setLocation("Bengaluru, India");
+        posting.setLocation("Bengaluru, India");
+        posting.setApplyUrl(legacy.getApplyUrl());
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(ref(id, "4001", null)));
+        when(jobRepository.findAllById(any())).thenReturn(List.of(legacy));
+
+        scheduler.fetchCompany(company, null);
+
+        assertNotNull(legacy.getContentHash());
+        assertEquals(List.of("IN"), legacy.getCountryCodes());
+        assertNull(legacy.getLastChangedAt());
+        verify(matchingService, never()).reconcileChangedJobs(any(), any());
+    }
+
+    // ── India-only ingestion (2026-11-22) ────────────────────────────────────
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aPostingOutsideIndiaIsTombstonedNotStored() {
+        posting.setLocation("London, United Kingdom");
+        posting.setPlatformPostedAt(Instant.now().minus(Duration.ofDays(1)));
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(0, result.newJobs());
+        verify(jobRepository, never()).save(any());
+        verify(matchingService, never()).scoreNewJobs(any(), any(), any());
+        // Tombstoned, so the next cycle skips it (and its detail call).
+        ArgumentCaptor<Iterable<ExpiredJob>> saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(expiredJobRepository).saveAll(saved.capture());
+        ExpiredJob tombstone = saved.getValue().iterator().next();
+        assertEquals("4001", tombstone.getExternalId());
+        assertSame(company, tombstone.getCompany());
+        assertEquals(posting.getPlatformPostedAt(), tombstone.getPostedAt());
+        assertEquals(ExpiredJob.Reason.NON_INDIA, tombstone.getReason());
+        assertEquals(IndiaLocationFilter.CLASSIFIER_VERSION, tombstone.getClassifierVersion());
+    }
+
+    @Test
+    void indianAndUnplaceablePostingsAreStored() {
+        posting.setLocation("Bengaluru, Karnataka, India");
+        Job remote = new Job();
+        remote.setExternalId("4002");
+        remote.setTitle("Platform Engineer");
+        remote.setLocation("Remote");
+        Job blank = new Job();
+        blank.setExternalId("4003");
+        blank.setTitle("Data Engineer");
+        when(fetcher.fetch(eq(company), any())).thenReturn(List.of(posting, remote, blank));
+        when(jobRepository.save(remote)).thenReturn(remote);
+        when(jobRepository.save(blank)).thenReturn(blank);
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(3, result.newJobs());
+        verify(expiredJobRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void onlyTheForeignPostingsOfAMixedBoardAreDropped() {
+        posting.setLocation("Pune, Maharashtra, India");
+        Job us = new Job();
+        us.setExternalId("4002");
+        us.setTitle("Backend Engineer");
+        us.setLocation("Remote, United States");
+        when(fetcher.fetch(eq(company), any())).thenReturn(List.of(posting, us));
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(1, result.newJobs());
+        verify(jobRepository).save(posting);
+        verify(jobRepository, never()).save(us);
+        verify(matchingService).scoreNewJobs(company, List.of(posting), null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aStoredPostingThatMovedOutOfIndiaIsRemovedLikeAnExpiredOne() {
+        JobRetentionSweeper sweeper = mock(JobRetentionSweeper.class);
+        ObjectProvider<FetchScheduler> self = mock(ObjectProvider.class);
+        scheduler = new FetchScheduler(companyRepository, jobRepository, expiredJobRepository, fetcherRegistry,
+                matchingService, mock(com.jobx.resolve.BoardRedetector.class), self, TTL_DAYS, 10,
+                MatchingMetrics.noop(), sweeper);
+        when(self.getObject()).thenReturn(scheduler);
+
+        UUID id = UUID.randomUUID();
+        Job current = stored(id, "Backend Engineer");
+        current.setLocation("Bengaluru");
+        posting.setLocation("London, United Kingdom");
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(ref(id, "4001", "old-hash")));
+        when(jobRepository.findAllById(List.of(id))).thenReturn(List.of(current));
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(0, result.newJobs());
+        // Removed the TTL way (matches handled, tombstone written), not refreshed.
+        verify(sweeper).removeBatch(List.of(current), ExpiredJob.Reason.NON_INDIA);
+        verify(jobRepository, never()).save(any());
+        verify(matchingService, never()).reconcileChangedJobs(any(), any());
+        assertEquals("Backend Engineer", current.getTitle());
     }
 }

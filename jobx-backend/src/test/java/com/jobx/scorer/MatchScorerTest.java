@@ -2,25 +2,31 @@ package com.jobx.scorer;
 
 import com.jobx.entity.FilterProfile;
 import com.jobx.entity.Job;
+import com.jobx.enums.WorkplaceType;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Tests for the scoring engine. The rules under test are the VERIFIED ones from
- * CLAUDE.md — hard exclude, OR keywords with title weighted 2x, soft experience
- * distance — so these lock in existing behaviour rather than proposing new.
+ * Tests for scoring v2 (job-matching audit, 2026-11-21). The rules are the
+ * ones approved that day and documented on MatchScorer. Every expected
+ * number below is worked out in a comment, so a rule change shows up here
+ * as arithmetic, not as a mystery.
  *
- * Two regression classes get explicit coverage because both failed SILENTLY in
- * production (empty feed, no exception, no log):
+ * Kept from v1 because both failed SILENTLY in production (empty feed, no
+ * exception, no log):
  *  - substring bleed: "Java" matching inside "JavaScript", excludeWord "lead"
  *    matching inside "leading" boilerplate (fixed 2026-07-18)
- *  - symbol-edged keywords: "C++"/"C#"/".NET" never matching anything, because
- *    a trailing \b after '+' or '#' can never be satisfied
+ *  - symbol-edged keywords: "C++"/"C#"/".NET" never matching anything
  */
 class MatchScorerTest {
 
@@ -28,8 +34,8 @@ class MatchScorerTest {
 
     // ---------- helpers ----------
 
-    private FilterProfile profile(List<String> keywords, List<String> excludeWords,
-                                  Integer expMin, Integer expMax) {
+    private static FilterProfile profile(List<String> keywords, List<String> excludeWords,
+                                         Integer expMin, Integer expMax) {
         FilterProfile profile = new FilterProfile();
         profile.setKeywords(keywords);
         profile.setExcludeWords(excludeWords);
@@ -38,15 +44,15 @@ class MatchScorerTest {
         return profile;
     }
 
-    private FilterProfile profile(List<String> keywords) {
+    private static FilterProfile profile(List<String> keywords) {
         return profile(keywords, List.of(), null, null);
     }
 
-    private Job job(String title, String description) {
+    private static Job job(String title, String description) {
         return job(title, description, null, null);
     }
 
-    private Job job(String title, String description, Integer expMin, Integer expMax) {
+    private static Job job(String title, String description, Integer expMin, Integer expMax) {
         Job job = new Job();
         job.setTitle(title);
         job.setDescription(description);
@@ -55,51 +61,46 @@ class MatchScorerTest {
         return job;
     }
 
-    // ---------- keyword scoring ----------
+    private static Job located(String title, String location) {
+        Job job = job(title, "backend");
+        job.setLocation(location);
+        job.applyNormalizedLocation();
+        return job;
+    }
+
+    // ---------- keyword scoring: strength, not coverage ----------
 
     @Test
-    void titleMatchScoresFullKeywordWeight() {
+    void titleMatchScoresTheTitleBase() {
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("java")),
                 job("Java Developer", "Spring Boot backend work"));
 
-        // weight 2 / max 2 → 70, plus full 30 for unspecified experience
+        // title base 60 + no experience preference 30
         assertFalse(result.excluded());
-        assertEquals(100, result.score());
+        assertEquals(90, result.score());
         assertEquals(List.of("java"), result.matchedKeywords());
     }
 
     @Test
-    void descriptionOnlyMatchScoresHalfWeight() {
+    void descriptionOnlyMatchScoresTheDescriptionBase() {
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("java")),
                 job("Backend Developer", "We use Java and Postgres"));
 
-        // weight 1 / max 2 → 35, plus 30
-        assertEquals(65, result.score());
+        // description base 40 + 30
+        assertEquals(70, result.score());
     }
 
     @Test
-    void titleHitsCountDoubleAgainstDescriptionHits() {
+    void extraHitsAddABoundedBonus() {
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("java", "kotlin")),
                 job("Java Developer", "Kotlin is used on the mobile side too"));
 
-        // (1 title * 2 + 1 desc * 1) / (2 keywords * 2) = 0.75 → round(52.5) = 53, plus 30
-        assertEquals(83, result.score());
+        // title 60; the extra description hit's weight 1 adds 5 → 65, + 30
+        assertEquals(95, result.score());
         assertEquals(List.of("java", "kotlin"), result.matchedKeywords());
-    }
-
-    @Test
-    void keywordMatchingIsOrNotAnd() {
-        MatchScorer.ScoredJob result = scorer.score(
-                profile(List.of("java", "rust", "erlang")),
-                job("Java Developer", "backend systems"));
-
-        // one of three is enough to appear; weight 2 / max 6 → round(23.33) = 23, plus 30
-        assertFalse(result.excluded());
-        assertEquals(53, result.score());
-        assertEquals(List.of("java"), result.matchedKeywords());
     }
 
     @Test
@@ -108,7 +109,39 @@ class MatchScorerTest {
                 profile(List.of("java", "spring")),
                 job("Java Spring Developer", "platform team"));
 
+        // 60 + min(10, 5 * 2) = 70, + 30
         assertEquals(100, result.score());
+    }
+
+    @Test
+    void bonusNeverPassesTheKeywordCap() {
+        MatchScorer.ScoredJob result = scorer.score(
+                profile(List.of("java", "spring", "kafka", "redis")),
+                job("Java Spring Kafka Redis Engineer", "platform team"));
+
+        assertEquals(100, result.score());
+        assertEquals(70, result.explanation().keywordPoints());
+    }
+
+    @Test
+    void keywordMatchingIsOrNotAnd() {
+        MatchScorer.ScoredJob result = scorer.score(
+                profile(List.of("java", "rust", "erlang")),
+                job("Java Developer", "backend systems"));
+
+        // one of three is enough, and the two misses cost nothing (v2)
+        assertFalse(result.excluded());
+        assertEquals(90, result.score());
+        assertEquals(List.of("java"), result.matchedKeywords());
+    }
+
+    @Test
+    void addingAKeywordAJobLacksNeverLowersItsScore() {
+        // Audit P2. v1: "java" 100 → "java, kubernetes" 65 for the same job.
+        Job javaRole = job("Java Developer", "backend");
+        int before = scorer.score(profile(List.of("java")), javaRole).score();
+        int after = scorer.score(profile(List.of("java", "kubernetes")), javaRole).score();
+        assertEquals(before, after);
     }
 
     @Test
@@ -124,29 +157,21 @@ class MatchScorerTest {
 
     @Test
     void matchingIsCaseInsensitive() {
-        MatchScorer.ScoredJob result = scorer.score(
-                profile(List.of("Java")),
-                job("JAVA Developer", "backend"));
-
-        assertEquals(100, result.score());
+        assertEquals(90, scorer.score(profile(List.of("Java")), job("JAVA Developer", "backend")).score());
     }
 
     @Test
     void multiWordPhraseMatchesAsAWholePhrase() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(90, scorer.score(
                 profile(List.of("backend engineer")),
-                job("Backend Engineer, Platform", "distributed systems"));
-
-        assertEquals(100, result.score());
+                job("Backend Engineer, Platform", "distributed systems")).score());
     }
 
     @Test
     void multiWordPhraseDoesNotBleedIntoLongerWords() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertTrue(scorer.score(
                 profile(List.of("backend engineer")),
-                job("Backend Engineering Manager", "leading the platform group"));
-
-        assertTrue(result.excluded());
+                job("Backend Engineering Manager", "leading the platform group")).excluded());
     }
 
     // ---------- substring-bleed regressions (fixed 2026-07-18) ----------
@@ -154,11 +179,9 @@ class MatchScorerTest {
     @Test
     void keywordDoesNotMatchInsideLongerWord() {
         // "Java" must not match "JavaScript" — the original substring bug
-        MatchScorer.ScoredJob result = scorer.score(
+        assertTrue(scorer.score(
                 profile(List.of("java")),
-                job("JavaScript Developer", "We write javascript all day"));
-
-        assertTrue(result.excluded());
+                job("JavaScript Developer", "We write javascript all day")).excluded());
     }
 
     @Test
@@ -186,7 +209,8 @@ class MatchScorerTest {
                         "one of india's leading full-stack platforms, where interns question CXOs"));
 
         assertFalse(result.excluded());
-        assertEquals(100, result.score());
+        assertEquals(90, result.score());
+        assertEquals(List.of(), result.explanation().exclusions());
     }
 
     // ---------- symbol-edged keywords ----------
@@ -198,28 +222,22 @@ class MatchScorerTest {
                 job("Senior C++ Engineer", "low-latency systems work"));
 
         assertFalse(result.excluded());
-        assertEquals(100, result.score());
+        assertEquals(90, result.score());
         assertEquals(List.of("C++"), result.matchedKeywords());
     }
 
     @Test
     void hashSuffixedKeywordMatches() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(70, scorer.score(
                 profile(List.of("C#")),
-                job("Backend Developer", "strong C# skills required"));
-
-        assertFalse(result.excluded());
-        assertEquals(65, result.score());
+                job("Backend Developer", "strong C# skills required")).score());
     }
 
     @Test
     void dotPrefixedKeywordMatches() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(70, scorer.score(
                 profile(List.of(".NET")),
-                job("Backend Developer", "experience with .NET Core"));
-
-        assertFalse(result.excluded());
-        assertEquals(65, result.score());
+                job("Backend Developer", "experience with .NET Core")).score());
     }
 
     @Test
@@ -229,23 +247,22 @@ class MatchScorerTest {
         assertFalse(scorer.score(
                 profile(List.of("C++")),
                 job("Systems Engineer", "strong C/C++ background")).excluded());
-
         assertFalse(scorer.score(
                 profile(List.of(".NET")),
                 job("Backend Developer", "ASP.NET MVC experience")).excluded());
     }
 
     @Test
-    void symbolEdgedExcludeWordStillExcludes() {
+    void symbolEdgedExcludeWordStillExcludesFromTheTitle() {
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("backend"), List.of("C++"), null, null),
-                job("Backend Engineer", "heavy C++ workload"));
+                job("Backend C++ Engineer", "systems work"));
 
         assertTrue(result.excluded());
         assertTrue(result.reason().contains("C++"));
     }
 
-    // ---------- hard exclude ----------
+    // ---------- exclude words: field-aware (v2) ----------
 
     @Test
     void excludeWordInTitleDropsJob() {
@@ -255,18 +272,51 @@ class MatchScorerTest {
 
         assertTrue(result.excluded());
         assertEquals(0, result.score());
-        assertTrue(result.reason().contains("intern"));
+        assertTrue(result.reason().contains("title contains \"intern\""));
         assertEquals(List.of(), result.matchedKeywords());
     }
 
     @Test
-    void excludeWordInDescriptionDropsJob() {
-        assertTrue(scorer.score(
-                profile(List.of("java"), List.of("contract"), null, null),
-                job("Java Developer", "This is a contract role, 6 months")).excluded());
+    void excludeWordInEmploymentTypeDropsJob() {
+        Job contract = job("Java Developer", "backend");
+        contract.setEmploymentType("Contract");
+
+        MatchScorer.ScoredJob result = scorer.score(
+                profile(List.of("java"), List.of("contract"), null, null), contract);
+
+        assertTrue(result.excluded());
+        assertTrue(result.reason().contains("employment type"));
     }
 
-    // ---------- experience: SOFT filter, never excludes ----------
+    @Test
+    void excludeWordOnlyInTheDescriptionCostsPointsButKeepsTheJob() {
+        // Audit P2: "work with senior engineers" must not veto a role.
+        MatchScorer.ScoredJob result = scorer.score(
+                profile(List.of("java"), List.of("senior"), null, null),
+                job("Java Developer", "You will pair with senior engineers"));
+
+        // 60 + 30 - 20
+        assertFalse(result.excluded());
+        assertEquals(70, result.score());
+        MatchScorer.ExcludeHit hit = result.explanation().exclusions().get(0);
+        assertEquals("senior", hit.word());
+        assertEquals("description", hit.field());
+        assertFalse(hit.hard());
+        assertEquals(20, result.explanation().exclusionPenalty());
+    }
+
+    @Test
+    void eachDescriptionOnlyExcludeWordCostsItsOwnPenaltyFlooredAtZero() {
+        MatchScorer.ScoredJob result = scorer.score(
+                profile(List.of("java"), List.of("php", "perl", "cobol", "fortran", "pascal"), null, null),
+                job("Backend Developer", "java php perl cobol fortran pascal"));
+
+        // 40 + 30 - 5 * 20 → floored at 0, still not excluded
+        assertFalse(result.excluded());
+        assertEquals(0, result.score());
+    }
+
+    // ---------- experience: SOFT, unknown is half credit (v2) ----------
 
     @Test
     void overlappingExperienceRangeScoresFull() {
@@ -274,7 +324,8 @@ class MatchScorerTest {
                 profile(List.of("java"), List.of(), 3, 8),
                 job("Java Developer", "backend", 2, 5));
 
-        assertEquals(100, result.score());
+        assertEquals(90, result.score());
+        assertEquals("fit", result.explanation().experience().state());
     }
 
     @Test
@@ -283,124 +334,308 @@ class MatchScorerTest {
                 profile(List.of("java"), List.of(), 6, 9),
                 job("Java Developer", "backend", 2, 4));
 
-        // distance 2 → 30 - 20 = 10, plus 70
-        assertEquals(80, result.score());
+        // gap 2 → 30 - 20 = 10, + 60
+        assertEquals(70, result.score());
         assertFalse(result.excluded());
+        assertEquals(2, result.explanation().experience().gapYears());
     }
 
     @Test
     void experienceAboveUserRangeAppliesSoftPenalty() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(70, scorer.score(
                 profile(List.of("java"), List.of(), 1, 3),
-                job("Java Developer", "backend", 5, 7));
-
-        assertEquals(80, result.score());
+                job("Java Developer", "backend", 5, 7)).score());
     }
 
     @Test
-    void farExperienceMismatchScoresZeroButNeverExcludes() {
+    void farExperienceMismatchScoresZeroExperienceButNeverExcludes() {
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("java"), List.of(), 1, 2),
                 job("Java Developer", "backend", 15, 20));
 
-        // experience floors at 0 — the keyword score alone survives
         assertFalse(result.excluded());
-        assertEquals(70, result.score());
+        assertEquals(60, result.score());
     }
 
     @Test
-    void nullJobExperienceScoresFull() {
+    void unknownJobExperienceGetsHalfCreditNotAFit() {
+        // Audit P1: missing data used to score exactly like a confirmed fit.
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("java"), List.of(), 3, 5),
                 job("Java Developer", "backend", null, null));
 
-        assertEquals(100, result.score());
+        // 60 + 15
+        assertEquals(75, result.score());
+        assertEquals("unknown", result.explanation().experience().state());
+        assertTrue(result.reason().contains("experience unknown"));
     }
 
     @Test
-    void nullProfileExperienceScoresFull() {
+    void noExperiencePreferenceScoresFullWhateverTheJobSays() {
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("java"), List.of(), null, null),
                 job("Java Developer", "backend", 10, 12));
 
-        assertEquals(100, result.score());
+        assertEquals(90, result.score());
+        assertEquals("no_preference", result.explanation().experience().state());
+    }
+
+    @Test
+    void aJobRangeWrittenMaxFirstIsReadAsSwapped() {
+        // Audit §7 "Safety": expMin > expMax must not produce a fake gap.
+        assertEquals(90, scorer.score(
+                profile(List.of("java"), List.of(), 3, 4),
+                job("Java Developer", "backend", 5, 2)).score());
     }
 
     // ---------- experience: open-ended ranges (a null bound is open) ----------
 
     @Test
     void openEndedJobFarAboveUserRangeAppliesPenalty() {
-        // "10+ years" against a 0–1 profile — used to score the full 30
         MatchScorer.ScoredJob result = scorer.score(
                 profile(List.of("java"), List.of(), 0, 1),
                 job("Java Developer", "backend", 10, null));
 
-        assertEquals(70, result.score());
+        assertEquals(60, result.score());
         assertFalse(result.excluded());
         assertTrue(result.reason().contains("experience 9yr outside your range"));
     }
 
     @Test
     void openEndedJobJustAboveUserRangeAppliesPenalty() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(80, scorer.score(
                 profile(List.of("java"), List.of(), 2, 4),
-                job("Java Developer", "backend", 5, null));
-
-        assertEquals(90, result.score());
+                job("Java Developer", "backend", 5, null)).score());
     }
 
     @Test
     void openEndedJobOverlappingUserRangeScoresFull() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(90, scorer.score(
                 profile(List.of("java"), List.of(), 2, 6),
-                job("Java Developer", "backend", 3, null));
-
-        assertEquals(100, result.score());
+                job("Java Developer", "backend", 3, null)).score());
     }
 
     @Test
     void minOnlyProfileAppliesPenaltyToJobBelowIt() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(70, scorer.score(
                 profile(List.of("java"), List.of(), 6, null),
-                job("Java Developer", "backend", 2, 4));
-
-        assertEquals(80, result.score());
+                job("Java Developer", "backend", 2, 4)).score());
     }
 
     @Test
     void maxOnlyProfileAppliesPenaltyToJobAboveIt() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(70, scorer.score(
                 profile(List.of("java"), List.of(), null, 3),
-                job("Java Developer", "backend", 5, 7));
-
-        assertEquals(80, result.score());
+                job("Java Developer", "backend", 5, 7)).score());
     }
 
     @Test
     void openEndedJobAgainstMaxOnlyProfileAppliesPenalty() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(70, scorer.score(
                 profile(List.of("java"), List.of(), null, 3),
-                job("Java Developer", "backend", 5, null));
-
-        assertEquals(80, result.score());
+                job("Java Developer", "backend", 5, null)).score());
     }
 
     @Test
     void bothOpenAboveAlwaysOverlap() {
-        MatchScorer.ScoredJob result = scorer.score(
+        assertEquals(90, scorer.score(
                 profile(List.of("java"), List.of(), 3, null),
-                job("Java Developer", "backend", 5, null));
+                job("Java Developer", "backend", 5, null)).score());
+    }
 
-        assertEquals(100, result.score());
+    // ---------- aliases (audit P2, lexical only) ----------
+
+    @Nested
+    class Aliases {
+
+        @Test
+        void aKeywordMatchesItsCuratedSpellings() {
+            MatchScorer.ScoredJob result = scorer.score(
+                    profile(List.of("kubernetes")), job("Platform Engineer", "Run our K8s clusters"));
+
+            assertFalse(result.excluded());
+            MatchScorer.KeywordHit hit = result.explanation().keywordHits().get(0);
+            // Reported under the user's own keyword, with the spelling that hit.
+            assertEquals("kubernetes", hit.keyword());
+            assertEquals("k8s", hit.matchedAs());
+            assertEquals(List.of("kubernetes"), result.matchedKeywords());
+        }
+
+        @Test
+        void aliasesWorkInBothDirections() {
+            assertFalse(scorer.score(profile(List.of("postgres")), job("DBA", "PostgreSQL tuning")).excluded());
+            assertFalse(scorer.score(profile(List.of("postgresql")), job("DBA", "Postgres tuning")).excluded());
+        }
+
+        @Test
+        void indianCityRenamesAreAliases() {
+            assertFalse(scorer.score(profile(List.of("bangalore")), job("Engineer", "Based in Bengaluru")).excluded());
+            assertFalse(scorer.score(profile(List.of("gurugram")), job("Engineer", "Gurgaon office")).excluded());
+        }
+
+        @Test
+        void aliasesStillRespectWordBoundaries() {
+            // "js" must not hit inside "jsx" or "json".
+            assertTrue(scorer.score(profile(List.of("javascript")), job("Engineer", "jsx and json")).excluded());
+        }
+    }
+
+    // ---------- Unicode and locale (audit P3) ----------
+
+    @Nested
+    class UnicodeAndLocale {
+
+        @Test
+        void nonAsciiKeywordDoesNotMatchInsideALongerWord() {
+            // v1's ASCII-only boundary let "café" match inside "cafés".
+            assertTrue(scorer.score(profile(List.of("café")), job("Engineer", "nos cafés")).excluded());
+            assertFalse(scorer.score(profile(List.of("café")), job("Engineer", "le café")).excluded());
+        }
+
+        @Test
+        void devanagariKeywordsUseRealWordBoundaries() {
+            assertFalse(scorer.score(profile(List.of("डेटा")), job("डेटा इंजीनियर", "")).excluded());
+            assertTrue(scorer.score(profile(List.of("डेटा")), job("डेटाबेस", "")).excluded());
+        }
+
+        @Test
+        void scoringIgnoresTheJvmDefaultLocale() {
+            // Under a Turkish default locale "LINUX".toLowerCase() is "lınux"
+            // (dotless ı), which would never match "linux".
+            Locale previous = Locale.getDefault();
+            try {
+                Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+                assertFalse(scorer.score(profile(List.of("linux")), job("LINUX Engineer", "")).excluded());
+                assertFalse(scorer.score(profile(List.of("LINUX")), job("Linux Engineer", "")).excluded());
+            } finally {
+                Locale.setDefault(previous);
+            }
+        }
+    }
+
+    // ---------- location (audit P0) ----------
+
+    @Nested
+    class Location {
+
+        /** Countries left the profile in V17 (India-only); cities are the narrowing that's left. */
+        private FilterProfile bengaluru() {
+            FilterProfile p = profile(List.of("java"));
+            p.setCities(List.of("bengaluru"));
+            return p;
+        }
+
+        @Test
+        void aRoleOutsideTheChosenCitiesIsExcluded() {
+            MatchScorer.ScoredJob hyd = scorer.score(bengaluru(), located("Senior Java Engineer", "Hyderabad, Telangana, India"));
+
+            assertTrue(hyd.excluded());
+            assertTrue(hyd.reason().contains("hyderabad"));
+        }
+
+        @Test
+        void aRoleInsideTheChosenCitiesPasses() {
+            MatchScorer.ScoredJob result = scorer.score(bengaluru(), located("Senior Java Engineer", "Bengaluru, Karnataka, India"));
+
+            assertFalse(result.excluded());
+            assertEquals("matched", result.explanation().location().state());
+        }
+
+        @Test
+        void aMultiLocationRolePassesIfAnyLocationFits() {
+            assertFalse(scorer.score(bengaluru(), located("Java Engineer", "Hyderabad; Bangalore")).excluded());
+        }
+
+        @Test
+        void anUnknownLocationPassesButIsLabelledNeverAssumedIndia() {
+            MatchScorer.ScoredJob result = scorer.score(bengaluru(), located("Java Engineer", null));
+
+            assertFalse(result.excluded());
+            assertEquals("unknown", result.explanation().location().state());
+            assertTrue(result.reason().contains("location unknown"));
+            assertEquals(List.of(), result.explanation().location().countryCodes());
+        }
+
+        @Test
+        void noPreferenceMeansEveryLocationIsEquivalent() {
+            // Exactly v1's behaviour, kept for profiles that never opt in.
+            FilterProfile any = profile(List.of("java"));
+            int blr = scorer.score(any, located("Senior Java Engineer", "Bengaluru, India")).score();
+            int nyc = scorer.score(any, located("Senior Java Engineer", "New York, United States")).score();
+            assertEquals(blr, nyc);
+            assertEquals("no_preference",
+                    scorer.score(any, located("Senior Java Engineer", "London")).explanation().location().state());
+        }
+
+        @Test
+        void workModesFilterKnownWorkplaceTypes() {
+            FilterProfile remoteOnly = profile(List.of("java"));
+            remoteOnly.setWorkModes(List.of("REMOTE"));
+
+            assertFalse(scorer.score(remoteOnly, located("Java Engineer", "Remote (India)")).excluded());
+            assertTrue(scorer.score(remoteOnly, located("Java Engineer", "Bengaluru")).excluded());
+            assertTrue(scorer.score(remoteOnly, located("Java Engineer", "Hybrid - Pune")).excluded());
+        }
+
+        @Test
+        void citiesMatchThroughAliasesAndSkipRemoteRoles() {
+            FilterProfile blr = profile(List.of("java"));
+            blr.setCities(List.of("bengaluru"));
+
+            assertFalse(scorer.score(blr, located("Java Engineer", "Bangalore")).excluded());
+            assertTrue(scorer.score(blr, located("Java Engineer", "Hyderabad")).excluded());
+            // A remote role has no office city to compare against.
+            assertFalse(scorer.score(blr, located("Java Engineer", "Remote (India)")).excluded());
+        }
+
+        @Test
+        void aPreV16RowIsNormalizedOnTheFly() {
+            Job legacy = job("Java Engineer", "backend");
+            legacy.setLocation("Seattle, WA, United States"); // no applyNormalizedLocation: workplaceType null
+
+            assertTrue(scorer.score(bengaluru(), legacy).excluded());
+        }
+
+        @Test
+        void anAtsWorkModeHintBeatsTheDisplayString() {
+            Job job = job("Java Engineer", "backend");
+            job.setLocation("Bengaluru");
+            job.setWorkplaceType(WorkplaceType.REMOTE);
+            job.applyNormalizedLocation();
+
+            assertEquals(WorkplaceType.REMOTE, job.getWorkplaceType());
+            assertEquals(List.of("IN"), job.getCountryCodes());
+        }
+    }
+
+    // ---------- explanation ----------
+
+    @Test
+    void theExplanationRecordsWhereEachKeywordHit() {
+        MatchScorer.ScoredJob result = scorer.score(
+                profile(List.of("java", "kafka")),
+                job("Java Developer", "Kafka pipelines"));
+
+        MatchScorer.Explanation e = result.explanation();
+        assertEquals(MatchScorer.SCORING_VERSION, e.scoringVersion());
+        assertEquals("title", e.keywordHits().get(0).field());
+        assertEquals("description", e.keywordHits().get(1).field());
+        String json = e.toJson();
+        assertTrue(json.contains("\"scoringVersion\":" + MatchScorer.SCORING_VERSION));
+        assertTrue(json.contains("\"state\":\"no_preference\""));
+    }
+
+    @Test
+    void onlyTheFirstPartOfAHugeDescriptionIsScanned() {
+        String huge = "x ".repeat(MatchScorer.MAX_SCANNED_DESCRIPTION) + " kafka";
+        assertTrue(scorer.score(profile(List.of("kafka")), job("Engineer", huge)).excluded());
     }
 
     // ---------- null tolerance ----------
 
     @Test
     void nullTitleAndDescriptionAreExcludedNotCrashed() {
-        MatchScorer.ScoredJob result = scorer.score(
-                profile(List.of("java")),
-                job(null, null));
+        MatchScorer.ScoredJob result = scorer.score(profile(List.of("java")), job(null, null));
 
         assertTrue(result.excluded());
         assertEquals(0, result.score());
@@ -408,11 +643,7 @@ class MatchScorerTest {
 
     @Test
     void nullKeywordAndExcludeListsAreExcludedNotCrashed() {
-        MatchScorer.ScoredJob result = scorer.score(
-                profile(null, null, null, null),
-                job("Java Developer", "backend"));
-
-        assertTrue(result.excluded());
+        assertTrue(scorer.score(profile(null, null, null, null), job("Java Developer", "backend")).excluded());
     }
 
     // ---------- rank ----------
@@ -422,15 +653,42 @@ class MatchScorerTest {
         FilterProfile profile = profile(List.of("java"), List.of("intern"), null, null);
 
         List<MatchScorer.ScoredJob> ranked = scorer.rank(profile, List.of(
-                job("Backend Developer", "We use Java here"),   // 65
+                job("Backend Developer", "We use Java here"),   // 70
                 job("Java Intern", "summer programme"),          // excluded by "intern"
-                job("Java Developer", "platform team"),          // 100
+                job("Java Developer", "platform team"),          // 90
                 job("Rust Developer", "systems")                 // excluded, no keyword
         ));
 
         assertEquals(2, ranked.size());
-        assertEquals(100, ranked.get(0).score());
-        assertEquals(65, ranked.get(1).score());
+        assertEquals(90, ranked.get(0).score());
+        assertEquals(70, ranked.get(1).score());
         assertEquals("Java Developer", ranked.get(0).job().getTitle());
+    }
+
+    @Test
+    void rankBreaksTiesByNewestThenId() {
+        // Audit §4: equal scores need a deterministic order.
+        Job older = job("Java Developer", "a");
+        older.setFirstSeenAt(Instant.parse("2026-11-01T00:00:00Z"));
+        older.setId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+        Job newer = job("Java Developer", "b");
+        newer.setFirstSeenAt(Instant.parse("2026-11-20T00:00:00Z"));
+        newer.setId(UUID.fromString("00000000-0000-0000-0000-000000000009"));
+        Job newerLowId = job("Java Developer", "c");
+        newerLowId.setFirstSeenAt(Instant.parse("2026-11-20T00:00:00Z"));
+        newerLowId.setId(UUID.fromString("00000000-0000-0000-0000-000000000002"));
+
+        List<MatchScorer.ScoredJob> ranked = scorer.rank(profile(List.of("java")), List.of(older, newer, newerLowId));
+
+        assertEquals(List.of(newerLowId, newer, older), ranked.stream().map(MatchScorer.ScoredJob::job).toList());
+    }
+
+    @Test
+    void excludedResultsStillExplainTheirLocation() {
+        FilterProfile p = profile(List.of("java"));
+        p.setCities(List.of("bengaluru"));
+        MatchScorer.ScoredJob result = scorer.score(p, located("Java Engineer", "Dubai"));
+        assertNotNull(result.explanation());
+        assertEquals("excluded", result.explanation().location().state());
     }
 }
