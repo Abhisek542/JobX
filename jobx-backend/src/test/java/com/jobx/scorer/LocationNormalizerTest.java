@@ -6,7 +6,8 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Display strings copied from real fixtures (src/test/resources/fixtures),
@@ -41,9 +42,37 @@ class LocationNormalizerTest {
 
     @Test
     void aUsStateAbbreviationIsNotACountry() {
-        // "IN" is Indiana here, and "CA" is California, not Canada.
-        assertEquals(List.of(), n("Indianapolis, IN").countryCodes());
+        // "IN" is Indiana here (the city places it), and "CA" is California, not Canada.
+        assertEquals(List.of("US"), n("Indianapolis, IN").countryCodes());
         assertEquals(List.of("US"), n("San Francisco, CA").countryCodes());
+        // A trailing IN alone is never read as Indiana: it is India as often.
+        assertEquals(List.of(), n("Carmel, IN").countryCodes());
+    }
+
+    @Test
+    void trailingStateCodesNameTheirCountry() {
+        assertEquals(List.of("US"), n("Austin, TX").countryCodes());
+        assertEquals(List.of("CA"), n("Some Town, ON").countryCodes());
+        // Codes shared with Indian state abbreviations are never trusted.
+        assertEquals(List.of(), n("Some Town, TN").countryCodes());
+        assertEquals(List.of(), n("Some Town, GA").countryCodes());
+    }
+
+    @Test
+    void successFactorsThreePartShapeTrustsTheTrailingCountry() {
+        assertEquals(List.of("IN"), n("HYD, TG, IN").countryCodes());
+        assertEquals(List.of("IN"), n("Remote, KA, IN").countryCodes());
+        assertEquals(List.of("RO"), n("Bucuresti, B, RO").countryCodes());
+        assertEquals(List.of("ID"), n("Bekasi, JB, ID").countryCodes());
+        // ...unless the code is an Indian state too: a town in Tamil Nadu, not Tunisia.
+        assertEquals(List.of(), n("Some Town, Some District, TN").countryCodes());
+    }
+
+    @Test
+    void iso3AndDashedCodes() {
+        assertEquals(List.of("IN"), n("Bengaluru, KA, IND").countryCodes());
+        assertEquals(List.of("US"), n("US-CA-Sunnyvale").countryCodes());
+        assertEquals(List.of("IN"), n("IN-KA-Some Park").countryCodes());
     }
 
     @Test
@@ -103,13 +132,37 @@ class LocationNormalizerTest {
     }
 
     @Test
-    void profileCountryEntriesResolveToIsoCodes() {
-        assertEquals("IN", LocationNormalizer.countryCode("India"));
-        assertEquals("IN", LocationNormalizer.countryCode("in"));
-        assertEquals("IN", LocationNormalizer.countryCode("IND"));
-        assertEquals("US", LocationNormalizer.countryCode("United States"));
-        assertEquals("DE", LocationNormalizer.countryCode("Germany"));
-        assertNull(LocationNormalizer.countryCode("Atlantis"));
+    void everyCountryJavaKnowsIsRecognised() {
+        assertEquals(List.of("UY"), n("Uruguay").countryCodes());
+        assertEquals(List.of("KZ"), n("Almaty, Kazakhstan").countryCodes());
+        assertEquals(List.of("KR"), n("Seoul, Korea (the Republic of)").countryCodes());
+    }
+
+    @Test
+    void longerPlacesWinOverTheShorterNamesInsideThem() {
+        assertEquals(List.of("US"), n("Albuquerque, New Mexico").countryCodes());
+        assertEquals(List.of("MY"), n("Kota Kinabalu").countryCodes());
+        assertEquals(List.of("IN"), n("Kota, Rajasthan").countryCodes());
+    }
+
+    @Test
+    void techParksAndDistrictsMapToTheirCity() {
+        assertEquals(List.of("bengaluru"), n("Whitefield").cities());
+        assertEquals(List.of("pune"), n("Hinjewadi Phase 1").cities());
+        assertEquals(List.of("hyderabad"), n("Gachibowli").cities());
+    }
+
+    @Test
+    void foreignRegions() {
+        assertTrue(LocationNormalizer.namesForeignRegion("Remote - EMEA"));
+        assertTrue(LocationNormalizer.namesForeignRegion("Europe"));
+        assertTrue(LocationNormalizer.namesForeignRegion("LATAM"));
+        assertTrue(LocationNormalizer.namesForeignRegion("Southeast Asia"));
+        assertFalse(LocationNormalizer.namesForeignRegion("APAC"));
+        assertFalse(LocationNormalizer.namesForeignRegion("Asia Pacific"));
+        assertFalse(LocationNormalizer.namesForeignRegion("Remote"));
+        assertFalse(LocationNormalizer.namesForeignRegion("N/A"));
+        assertFalse(LocationNormalizer.namesForeignRegion(null));
     }
 
     @Test

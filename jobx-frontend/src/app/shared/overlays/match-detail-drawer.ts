@@ -179,6 +179,6 @@ export class MatchDetailDrawer {
     const m = this.match();
     const mode = workModeLabel(m.workplaceType);
     const parts = [m.location, mode && !(m.location ?? '').toLowerCase().includes(mode.toLowerCase()) ? mode : null];
-    return parts.filter(Boolean).join(' · ') || 'Not stated by the board';
+    return parts.filter(Boolean).join(' · ') || 'Location not listed';
   });
 }

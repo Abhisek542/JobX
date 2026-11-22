@@ -61,7 +61,7 @@ import { Icon } from '../ui/icon';
           <button class="pref" type="button" (click)="edit.emit()">
             <app-icon name="sliders" size="sm" />
             <span class="pref-text">
-              <span class="lb">Location · roles elsewhere are left out</span>
+              <span class="lb">Location · Jobx tracks roles in India only</span>
               <span class="vl">{{ store.locationLabel() }}</span>
             </span>
             <app-icon name="chevron-right" size="xs" />

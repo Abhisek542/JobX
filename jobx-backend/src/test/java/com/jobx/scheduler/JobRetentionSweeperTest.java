@@ -193,4 +193,38 @@ class JobRetentionSweeperTest {
         assertEquals(2, counts.dropped());
         assertEquals(3, counts.kept());
     }
+
+    // ── India-only (2026-11-22) ──────────────────────────────────────────────
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ttlTombstonesSayTtlAndCarryNoClassifierVersion() {
+        Job stale = job("77", Instant.now().minus(Duration.ofDays(9)), Instant.now().minus(Duration.ofDays(8)));
+        when(jobRepository.findExpiredAsOf(any())).thenReturn(List.of(stale));
+
+        sweeper.sweepExpiredJobs();
+
+        ArgumentCaptor<List<ExpiredJob>> saved = ArgumentCaptor.forClass(List.class);
+        verify(expiredJobRepository).saveAll(saved.capture());
+        assertEquals(ExpiredJob.Reason.TTL, saved.getValue().get(0).getReason());
+        assertNull(saved.getValue().get(0).getClassifierVersion());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aJobRemovedForBeingOutsideIndiaGoesTheSameWayWithItsReason() {
+        Job abroad = job("88", Instant.now().minus(Duration.ofDays(1)), Instant.now());
+
+        sweeper.removeBatch(List.of(abroad), ExpiredJob.Reason.NON_INDIA);
+
+        ArgumentCaptor<List<ExpiredJob>> saved = ArgumentCaptor.forClass(List.class);
+        InOrder order = inOrder(matchRepository, expiredJobRepository, jobRepository);
+        order.verify(matchRepository).markExpiredByJobIds(any(), any());
+        order.verify(matchRepository).deleteByJobIdsAndStatuses(any(), any());
+        order.verify(expiredJobRepository).saveAll(saved.capture());
+        order.verify(jobRepository).deleteAllInBatch(List.of(abroad));
+        ExpiredJob tombstone = saved.getValue().get(0);
+        assertEquals(ExpiredJob.Reason.NON_INDIA, tombstone.getReason());
+        assertEquals(com.jobx.scorer.IndiaLocationFilter.CLASSIFIER_VERSION, tombstone.getClassifierVersion());
+    }
 }

@@ -110,6 +110,11 @@ const STATUS_TAG: Record<MatchStatus, { cls: string; text: string } | null> = {
               @if (match().location; as loc) {
                 <span class="dot"></span>
                 <span>{{ loc }}</span>
+              } @else if (!expired()) {
+                <!-- Kept by the India-only filter because the board gave no
+                     place it could read (backend IndiaLocationFilter UNKNOWN). -->
+                <span class="dot"></span>
+                <span title="The board doesn't say where this role is">Location not listed</span>
               }
               <span class="dot"></span>
               <span>Found {{ found() }}</span>

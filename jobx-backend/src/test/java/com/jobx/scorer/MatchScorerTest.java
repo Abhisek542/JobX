@@ -518,25 +518,24 @@ class MatchScorerTest {
     @Nested
     class Location {
 
-        private FilterProfile india() {
+        /** Countries left the profile in V17 (India-only); cities are the narrowing that's left. */
+        private FilterProfile bengaluru() {
             FilterProfile p = profile(List.of("java"));
-            p.setCountries(List.of("IN"));
+            p.setCities(List.of("bengaluru"));
             return p;
         }
 
         @Test
-        void aRoleOutsideTheChosenCountriesIsExcluded() {
-            MatchScorer.ScoredJob ny = scorer.score(india(), located("Senior Java Engineer", "New York, NY, United States"));
-            MatchScorer.ScoredJob london = scorer.score(india(), located("Senior Java Engineer", "London, United Kingdom"));
+        void aRoleOutsideTheChosenCitiesIsExcluded() {
+            MatchScorer.ScoredJob hyd = scorer.score(bengaluru(), located("Senior Java Engineer", "Hyderabad, Telangana, India"));
 
-            assertTrue(ny.excluded());
-            assertTrue(ny.reason().contains("United States"));
-            assertTrue(london.excluded());
+            assertTrue(hyd.excluded());
+            assertTrue(hyd.reason().contains("hyderabad"));
         }
 
         @Test
-        void aRoleInsideTheChosenCountriesPasses() {
-            MatchScorer.ScoredJob result = scorer.score(india(), located("Senior Java Engineer", "Bengaluru, Karnataka, India"));
+        void aRoleInsideTheChosenCitiesPasses() {
+            MatchScorer.ScoredJob result = scorer.score(bengaluru(), located("Senior Java Engineer", "Bengaluru, Karnataka, India"));
 
             assertFalse(result.excluded());
             assertEquals("matched", result.explanation().location().state());
@@ -544,12 +543,12 @@ class MatchScorerTest {
 
         @Test
         void aMultiLocationRolePassesIfAnyLocationFits() {
-            assertFalse(scorer.score(india(), located("Java Engineer", "London; Pune")).excluded());
+            assertFalse(scorer.score(bengaluru(), located("Java Engineer", "Hyderabad; Bangalore")).excluded());
         }
 
         @Test
         void anUnknownLocationPassesButIsLabelledNeverAssumedIndia() {
-            MatchScorer.ScoredJob result = scorer.score(india(), located("Java Engineer", null));
+            MatchScorer.ScoredJob result = scorer.score(bengaluru(), located("Java Engineer", null));
 
             assertFalse(result.excluded());
             assertEquals("unknown", result.explanation().location().state());
@@ -594,7 +593,7 @@ class MatchScorerTest {
             Job legacy = job("Java Engineer", "backend");
             legacy.setLocation("Seattle, WA, United States"); // no applyNormalizedLocation: workplaceType null
 
-            assertTrue(scorer.score(india(), legacy).excluded());
+            assertTrue(scorer.score(bengaluru(), legacy).excluded());
         }
 
         @Test
@@ -687,7 +686,7 @@ class MatchScorerTest {
     @Test
     void excludedResultsStillExplainTheirLocation() {
         FilterProfile p = profile(List.of("java"));
-        p.setCountries(List.of("IN"));
+        p.setCities(List.of("bengaluru"));
         MatchScorer.ScoredJob result = scorer.score(p, located("Java Engineer", "Dubai"));
         assertNotNull(result.explanation());
         assertEquals("excluded", result.explanation().location().state());

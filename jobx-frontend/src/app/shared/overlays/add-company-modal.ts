@@ -263,6 +263,10 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
                     @if (board.sampleTitles.length) {
                       <span class="ac-card-titles">{{ board.sampleTitles.join(' · ') }}</span>
                     }
+                    <!-- The count is the whole board (a live preview counts every
+                         country), so it is not labelled "in India"; say what the
+                         feed will hold instead (honesty, §7). -->
+                    <span class="ac-card-empty">Jobx only shows the roles located in India.</span>
                   }
                   <span class="ac-card-source">
                     <app-icon name="check" size="sm" />{{ sourceLabel(board) }}

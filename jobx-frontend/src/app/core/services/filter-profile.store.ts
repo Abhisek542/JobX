@@ -55,10 +55,11 @@ export class FilterProfileStore {
     return `${min}–${max} years`;
   });
 
-  /** "India · Remote", or "Anywhere" when the profile sets no location. */
+  /** "India · Bengaluru · Remote", or "Anywhere in India" when the profile narrows nothing. */
   readonly locationLabel = computed(() => {
     const profile = this.profileSignal();
-    return (profile && locationSummary(profile)) ?? 'Anywhere';
+    const summary = profile && locationSummary(profile);
+    return summary ? `India · ${summary}` : 'Anywhere in India';
   });
 
   load(options: { force?: boolean } = {}): void {
