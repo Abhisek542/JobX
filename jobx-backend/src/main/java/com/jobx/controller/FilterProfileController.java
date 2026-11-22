@@ -61,7 +61,6 @@ public class FilterProfileController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "expMin must be <= expMax");
         }
 
-        List<String> countries = normalizeCountries(request.countries());
         List<String> cities = normalizeCities(request.cities());
         List<String> workModes = normalizeWorkModes(request.workModes());
 
@@ -76,7 +75,6 @@ public class FilterProfileController {
         profile.setExcludeWords(excludeWords);
         profile.setExpMin(request.expMin());
         profile.setExpMax(request.expMax());
-        profile.setCountries(countries);
         profile.setCities(cities);
         profile.setWorkModes(workModes);
         profile.setUpdatedAt(Instant.now());
@@ -108,18 +106,6 @@ public class FilterProfileController {
         body.put("updated", last != null ? last.updated() : null);
         body.put("removed", last != null ? last.removed() : null);
         return body;
-    }
-
-    private static List<String> normalizeCountries(List<String> raw) {
-        Set<String> out = new LinkedHashSet<>();
-        for (String c : TextLists.normalize(raw)) {
-            String code = LocationNormalizer.countryCode(c);
-            if (code == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "unknown country: " + c);
-            }
-            out.add(code);
-        }
-        return new ArrayList<>(out);
     }
 
     private static List<String> normalizeCities(List<String> raw) {

@@ -1,6 +1,7 @@
 package com.jobx.scheduler;
 
 import com.jobx.entity.Company;
+import com.jobx.entity.ExpiredJob;
 import com.jobx.entity.Job;
 import com.jobx.entity.User;
 import com.jobx.fetcher.AtsFetcher;
@@ -11,6 +12,7 @@ import com.jobx.repository.ExpiredJobRepository;
 import com.jobx.repository.JobRepository;
 import com.jobx.repository.StoredJobRef;
 import com.jobx.resolve.BoardRedetector;
+import com.jobx.scorer.IndiaLocationFilter;
 import com.jobx.service.MatchingMetrics;
 import com.jobx.service.MatchingService;
 import lombok.extern.slf4j.Slf4j;
@@ -48,13 +50,19 @@ import java.util.concurrent.atomic.AtomicReference;
  *   2. Route each to the correct fetcher, telling it which postings are already
  *      known (stored or tombstoned) and how old is too old
  *   3. For each new job (not seen before by external_id, not past the TTL):
- *      a. Save the Job — one shared row per posting
- *      b. MatchingService scores it for every ACTIVE watcher of the company
+ *      a. India-only (2026-11-22): a posting IndiaLocationFilter places
+ *         outside India is tombstoned (NON_INDIA) instead of stored, so it
+ *         never reaches a feed and isn't paid for again next cycle. A posting
+ *         whose location can't be placed is kept.
+ *      b. Save the Job — one shared row per posting
+ *      c. MatchingService scores it for every ACTIVE watcher of the company
  *   4. (V16, audit P1) For each STORED job the fetch returned again: compare
  *      its content fingerprint; if it changed, update the stored row in place
  *      (same id, firstSeenAt and TTL clock) and reconcile its matches, so a
  *      changed title, description, location or experience reaches the feed
- *      without a duplicate job or match.
+ *      without a duplicate job or match. A stored job whose refreshed
+ *      location is now outside India is removed the way the TTL sweep
+ *      removes one (JobRetentionSweeper.removeBatch, reason NON_INDIA).
  */
 @Component
 @Slf4j
@@ -80,6 +88,11 @@ public class FetchScheduler {
      */
     private final int refreshPerBoard;
     private final MatchingMetrics metrics;
+    /**
+     * Removes stored jobs that moved out of India. Null only in tests built
+     * with the short constructors, which never take that path.
+     */
+    private final JobRetentionSweeper retentionSweeper;
     /**
      * Companies with a fetch running right now — the per-board lock. JVM-local
      * on purpose: a Postgres advisory lock would have to hold a pool connection
@@ -119,7 +132,21 @@ public class FetchScheduler {
                           ObjectProvider<FetchScheduler> self,
                           int ttlDays) {
         this(companyRepository, jobRepository, expiredJobRepository, fetcherRegistry, matchingService,
-                boardRedetector, self, ttlDays, 10, MatchingMetrics.noop());
+                boardRedetector, self, ttlDays, 10, MatchingMetrics.noop(), null);
+    }
+
+    public FetchScheduler(CompanyRepository companyRepository,
+                          JobRepository jobRepository,
+                          ExpiredJobRepository expiredJobRepository,
+                          FetcherRegistry fetcherRegistry,
+                          MatchingService matchingService,
+                          BoardRedetector boardRedetector,
+                          ObjectProvider<FetchScheduler> self,
+                          int ttlDays,
+                          int refreshPerBoard,
+                          MatchingMetrics metrics) {
+        this(companyRepository, jobRepository, expiredJobRepository, fetcherRegistry, matchingService,
+                boardRedetector, self, ttlDays, refreshPerBoard, metrics, null);
     }
 
     @Autowired
@@ -132,7 +159,9 @@ public class FetchScheduler {
                           ObjectProvider<FetchScheduler> self,
                           @Value("${jobx.retention.job-ttl-days:6}") int ttlDays,
                           @Value("${jobx.fetch.refresh-per-board:10}") int refreshPerBoard,
-                          MatchingMetrics metrics) {
+                          MatchingMetrics metrics,
+                          JobRetentionSweeper retentionSweeper) {
+        this.retentionSweeper = retentionSweeper;
         this.refreshPerBoard = refreshPerBoard;
         this.metrics = metrics;
         this.companyRepository = companyRepository;
@@ -386,6 +415,9 @@ public class FetchScheduler {
         List<Job> changedJobs = new ArrayList<>();
         List<UUID> unchangedIds = new ArrayList<>();
         Map<UUID, Job> differing = new java.util.LinkedHashMap<>();
+        List<UUID> movedAbroad = new ArrayList<>();
+        List<ExpiredJob> nonIndia = new ArrayList<>();
+        int unknownLocation = 0;
         Set<String> seenThisFetch = new HashSet<>();
         int refreshed = 0;
 
@@ -404,6 +436,11 @@ public class FetchScheduler {
                 // Known posting, fetched again: refresh it if it changed.
                 if (job.getContentHash().equals(ref.contentHash())) {
                     unchangedIds.add(ref.id());
+                } else if (!IndiaLocationFilter.classify(job).keep()) {
+                    // The employer moved it out of India (or it predates the
+                    // filter and its hash moved): it leaves the feed the way
+                    // an expired job does.
+                    movedAbroad.add(ref.id());
                 } else {
                     // Loaded in one batch below. A pre-V16 row (null hash)
                     // lands here once, to get its fingerprint and location.
@@ -422,6 +459,17 @@ public class FetchScheduler {
             // sweep deletes them all within a day.
             if (filter.isTooOld(job.getPlatformPostedAt())) {
                 continue;
+            }
+
+            // India-only. Tombstoned rather than skipped, so the next cycle
+            // doesn't treat it as new (and pay a detail call) all over again.
+            IndiaLocationFilter.Verdict verdict = IndiaLocationFilter.classify(job);
+            if (!verdict.keep()) {
+                nonIndia.add(nonIndiaTombstone(company, job, now));
+                continue;
+            }
+            if (verdict == IndiaLocationFilter.Verdict.UNKNOWN) {
+                unknownLocation++;
             }
 
             // New job — save it (once, shared by all watchers)
@@ -456,6 +504,20 @@ public class FetchScheduler {
         if (!unchangedIds.isEmpty()) {
             jobRepository.markChecked(unchangedIds, now);
         }
+        if (!nonIndia.isEmpty()) {
+            expiredJobRepository.saveAll(nonIndia);
+        }
+        int removedAbroad = 0;
+        if (!movedAbroad.isEmpty()) {
+            if (retentionSweeper == null) {
+                throw new IllegalStateException("FetchScheduler built without a JobRetentionSweeper");
+            }
+            List<Job> abroad = jobRepository.findAllById(movedAbroad);
+            if (!abroad.isEmpty()) {
+                retentionSweeper.removeBatch(abroad, ExpiredJob.Reason.NON_INDIA);
+                removedAbroad = abroad.size();
+            }
+        }
         int newCount = newJobs.size();
         int requesterMatches = newJobs.isEmpty() ? 0 : matchingService.scoreNewJobs(company, newJobs, requester);
         MatchingService.RescoreResult reconciled = changedJobs.isEmpty()
@@ -465,6 +527,9 @@ public class FetchScheduler {
         metrics.fetched("new", newCount);
         metrics.fetched("refreshed", refreshed);
         metrics.fetched("unchanged", unchangedIds.size());
+        metrics.fetched("dropped_non_india", nonIndia.size());
+        metrics.fetched("unknown_location", unknownLocation);
+        metrics.fetched("removed_non_india", removedAbroad);
 
         // Update last fetched timestamp (also the manual-fetch cooldown anchor,
         // now shared by every watcher of the board)
@@ -483,12 +548,29 @@ public class FetchScheduler {
         if (newCount > 0) {
             log.info("New jobs for {}: {}", company.getDisplayName(), newCount);
         }
+        if (!nonIndia.isEmpty() || unknownLocation > 0 || removedAbroad > 0) {
+            // Per board, so a board where everything got dropped stands out.
+            log.info("India filter for {}: kept {} new ({} with no placeable location), "
+                            + "dropped {} outside India, removed {} stored that moved abroad",
+                    company.getDisplayName(), newCount, unknownLocation, nonIndia.size(), removedAbroad);
+        }
         if (refreshed > 0) {
             log.info("Refreshed {} changed postings for {} ({} needed rescoring: {} created, {} updated, {} removed)",
                     refreshed, company.getDisplayName(), changedJobs.size(),
                     reconciled.created(), reconciled.updated(), reconciled.removed());
         }
         return FetchResult.success(newCount, requesterMatches);
+    }
+
+    private static ExpiredJob nonIndiaTombstone(Company company, Job job, Instant now) {
+        ExpiredJob tombstone = new ExpiredJob();
+        tombstone.setCompany(company);
+        tombstone.setExternalId(job.getExternalId());
+        tombstone.setPostedAt(job.getPlatformPostedAt());
+        tombstone.setExpiredAt(now);
+        tombstone.setReason(ExpiredJob.Reason.NON_INDIA);
+        tombstone.setClassifierVersion(IndiaLocationFilter.CLASSIFIER_VERSION);
+        return tombstone;
     }
 
     /**

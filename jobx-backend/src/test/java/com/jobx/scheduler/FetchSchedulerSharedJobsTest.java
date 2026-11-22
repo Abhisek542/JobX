@@ -1,6 +1,7 @@
 package com.jobx.scheduler;
 
 import com.jobx.entity.Company;
+import com.jobx.entity.ExpiredJob;
 import com.jobx.entity.Job;
 import com.jobx.entity.User;
 import com.jobx.enums.AtsPlatform;
@@ -11,6 +12,8 @@ import com.jobx.repository.CompanyRepository;
 import com.jobx.repository.ExpiredJobRepository;
 import com.jobx.repository.JobRepository;
 import com.jobx.repository.StoredJobRef;
+import com.jobx.scorer.IndiaLocationFilter;
+import com.jobx.service.MatchingMetrics;
 import com.jobx.service.MatchingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -50,6 +53,7 @@ class FetchSchedulerSharedJobsTest {
     private MatchingService matchingService;
     private AtsFetcher fetcher;
     private ExpiredJobRepository expiredJobRepository;
+    private FetcherRegistry fetcherRegistry;
     private FetchScheduler scheduler;
 
     private Company company;
@@ -61,7 +65,7 @@ class FetchSchedulerSharedJobsTest {
         companyRepository = mock(CompanyRepository.class);
         jobRepository = mock(JobRepository.class);
         matchingService = mock(MatchingService.class);
-        FetcherRegistry fetcherRegistry = mock(FetcherRegistry.class);
+        fetcherRegistry = mock(FetcherRegistry.class);
         fetcher = mock(AtsFetcher.class);
         expiredJobRepository = mock(ExpiredJobRepository.class);
         when(jobRepository.findStoredRefsByCompany(any())).thenReturn(List.of());
@@ -513,5 +517,93 @@ class FetchSchedulerSharedJobsTest {
         assertEquals(List.of("IN"), legacy.getCountryCodes());
         assertNull(legacy.getLastChangedAt());
         verify(matchingService, never()).reconcileChangedJobs(any(), any());
+    }
+
+    // ── India-only ingestion (2026-11-22) ────────────────────────────────────
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aPostingOutsideIndiaIsTombstonedNotStored() {
+        posting.setLocation("London, United Kingdom");
+        posting.setPlatformPostedAt(Instant.now().minus(Duration.ofDays(1)));
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(0, result.newJobs());
+        verify(jobRepository, never()).save(any());
+        verify(matchingService, never()).scoreNewJobs(any(), any(), any());
+        // Tombstoned, so the next cycle skips it (and its detail call).
+        ArgumentCaptor<Iterable<ExpiredJob>> saved = ArgumentCaptor.forClass(Iterable.class);
+        verify(expiredJobRepository).saveAll(saved.capture());
+        ExpiredJob tombstone = saved.getValue().iterator().next();
+        assertEquals("4001", tombstone.getExternalId());
+        assertSame(company, tombstone.getCompany());
+        assertEquals(posting.getPlatformPostedAt(), tombstone.getPostedAt());
+        assertEquals(ExpiredJob.Reason.NON_INDIA, tombstone.getReason());
+        assertEquals(IndiaLocationFilter.CLASSIFIER_VERSION, tombstone.getClassifierVersion());
+    }
+
+    @Test
+    void indianAndUnplaceablePostingsAreStored() {
+        posting.setLocation("Bengaluru, Karnataka, India");
+        Job remote = new Job();
+        remote.setExternalId("4002");
+        remote.setTitle("Platform Engineer");
+        remote.setLocation("Remote");
+        Job blank = new Job();
+        blank.setExternalId("4003");
+        blank.setTitle("Data Engineer");
+        when(fetcher.fetch(eq(company), any())).thenReturn(List.of(posting, remote, blank));
+        when(jobRepository.save(remote)).thenReturn(remote);
+        when(jobRepository.save(blank)).thenReturn(blank);
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(3, result.newJobs());
+        verify(expiredJobRepository, never()).saveAll(any());
+    }
+
+    @Test
+    void onlyTheForeignPostingsOfAMixedBoardAreDropped() {
+        posting.setLocation("Pune, Maharashtra, India");
+        Job us = new Job();
+        us.setExternalId("4002");
+        us.setTitle("Backend Engineer");
+        us.setLocation("Remote, United States");
+        when(fetcher.fetch(eq(company), any())).thenReturn(List.of(posting, us));
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(1, result.newJobs());
+        verify(jobRepository).save(posting);
+        verify(jobRepository, never()).save(us);
+        verify(matchingService).scoreNewJobs(company, List.of(posting), null);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aStoredPostingThatMovedOutOfIndiaIsRemovedLikeAnExpiredOne() {
+        JobRetentionSweeper sweeper = mock(JobRetentionSweeper.class);
+        ObjectProvider<FetchScheduler> self = mock(ObjectProvider.class);
+        scheduler = new FetchScheduler(companyRepository, jobRepository, expiredJobRepository, fetcherRegistry,
+                matchingService, mock(com.jobx.resolve.BoardRedetector.class), self, TTL_DAYS, 10,
+                MatchingMetrics.noop(), sweeper);
+        when(self.getObject()).thenReturn(scheduler);
+
+        UUID id = UUID.randomUUID();
+        Job current = stored(id, "Backend Engineer");
+        current.setLocation("Bengaluru");
+        posting.setLocation("London, United Kingdom");
+        when(jobRepository.findStoredRefsByCompany(company)).thenReturn(List.of(ref(id, "4001", "old-hash")));
+        when(jobRepository.findAllById(List.of(id))).thenReturn(List.of(current));
+
+        FetchScheduler.FetchResult result = scheduler.fetchCompany(company, null);
+
+        assertEquals(0, result.newJobs());
+        // Removed the TTL way (matches handled, tombstone written), not refreshed.
+        verify(sweeper).removeBatch(List.of(current), ExpiredJob.Reason.NON_INDIA);
+        verify(jobRepository, never()).save(any());
+        verify(matchingService, never()).reconcileChangedJobs(any(), any());
+        assertEquals("Backend Engineer", current.getTitle());
     }
 }

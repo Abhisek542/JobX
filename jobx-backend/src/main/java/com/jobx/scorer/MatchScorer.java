@@ -21,8 +21,9 @@ import java.util.regex.Pattern;
  * v1 was "verified, don't redesign". v2 replaces three of its rules, each
  * explicitly approved by the product owner on 2026-11-21, and adds location:
  *
- *  0. Location (NEW, hard when set). The profile may restrict countries,
- *     cities and work modes. A job whose normalized location contradicts a
+ *  0. Location (NEW, hard when set). The profile may restrict cities and
+ *     work modes. (Countries went in V17: Jobx stores only Indian or
+ *     unplaceable postings, see IndiaLocationFilter.) A job whose normalized location contradicts a
  *     set restriction is excluded. A job whose location is UNKNOWN passes
  *     and is labelled "unknown": never silently India, never silently a match.
  *     City restrictions don't apply to remote roles.
@@ -128,7 +129,6 @@ public class MatchScorer {
         private final List<Term> excludes;
         private final Integer expMin;
         private final Integer expMax;
-        private final Set<String> countries;
         private final Set<String> cities;
         private final Set<String> workModes;
 
@@ -152,7 +152,6 @@ public class MatchScorer {
             this.excludes = List.copyOf(ex);
             this.expMin = profile.getExpMin();
             this.expMax = profile.getExpMax();
-            this.countries = Set.copyOf(nonNull(profile.getCountries()));
             this.cities = Set.copyOf(nonNull(profile.getCities()));
             this.workModes = Set.copyOf(nonNull(profile.getWorkModes()));
         }
@@ -257,7 +256,7 @@ public class MatchScorer {
         private LocationResult location(Job job) {
             LocationNormalizer.Normalized loc = job.normalizedLocation();
             String type = loc.workplaceType().name();
-            if (countries.isEmpty() && cities.isEmpty() && workModes.isEmpty()) {
+            if (cities.isEmpty() && workModes.isEmpty()) {
                 return new LocationResult("no_preference", "no location preference",
                         loc.countryCodes(), loc.cities(), type);
             }
@@ -268,16 +267,6 @@ public class MatchScorer {
                     unknown = true;
                 } else if (!workModes.contains(type)) {
                     return new LocationResult("excluded", type.toLowerCase() + " roles aren't in your work modes",
-                            loc.countryCodes(), loc.cities(), type);
-                }
-            }
-            if (!countries.isEmpty()) {
-                if (!loc.hasCountry()) {
-                    unknown = true;
-                } else if (loc.countryCodes().stream().noneMatch(countries::contains)) {
-                    return new LocationResult("excluded",
-                            String.join(", ", loc.countryCodes().stream().map(LocationNormalizer::countryName).toList())
-                                    + " isn't in your countries",
                             loc.countryCodes(), loc.cities(), type);
                 }
             }

@@ -1,26 +1,8 @@
 /**
  * Display helpers for the location fields added in backend V16. The backend
- * stores ISO-3166 alpha-2 codes ("IN") and canonical lower-case city names
- * ("bengaluru"); these turn them back into words without a hand-kept table.
+ * stores canonical lower-case city names ("bengaluru"); these turn them back
+ * into words without a hand-kept table.
  */
-
-const regionNames = (() => {
-  try {
-    return new Intl.DisplayNames(['en'], { type: 'region' });
-  } catch {
-    return null;
-  }
-})();
-
-/** "IN" → "India". Falls back to the code itself. */
-export function countryLabel(code: string): string {
-  if (!/^[A-Za-z]{2}$/.test(code)) return code;
-  try {
-    return regionNames?.of(code.toUpperCase()) ?? code;
-  } catch {
-    return code;
-  }
-}
 
 /** "navi mumbai" → "Navi Mumbai". */
 export function cityLabel(city: string): string {
@@ -33,14 +15,16 @@ const WORK_MODE_LABEL: Record<string, string> = {
   ONSITE: 'On-site',
 };
 
-/** One-line summary for the rail: "India · Bengaluru · Remote, Hybrid", or null when unconstrained. */
+/**
+ * One-line summary of a profile's narrowing within India: "Bengaluru · Remote,
+ * Hybrid", or null when it sets none. Jobx is India-only (backend V17), so
+ * there is no country part.
+ */
 export function locationSummary(p: {
-  countries?: string[] | null;
   cities?: string[] | null;
   workModes?: string[] | null;
 }): string | null {
   const parts = [
-    (p.countries ?? []).map(countryLabel).join(', '),
     (p.cities ?? []).map(cityLabel).join(', '),
     (p.workModes ?? []).map((m) => WORK_MODE_LABEL[m] ?? m).join(', '),
   ].filter(Boolean);

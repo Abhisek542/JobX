@@ -17,8 +17,10 @@ import java.util.UUID;
  *  - excludeWords: title/employment-type hit drops the job; description-only
  *    hit is a -20 penalty
  *  - expMin/expMax: SOFT filter — out-of-range lowers score, never excludes
- *  - countries/cities/workModes (V16): HARD location filter when set; empty
- *    means no constraint. A job whose location is unknown passes.
+ *  - cities/workModes (V16): HARD location filter when set; empty means no
+ *    constraint. A job whose location is unknown passes. There is no country
+ *    preference since V17: every stored job is in India or of unknown
+ *    location (IndiaLocationFilter).
  */
 @Entity
 @Table(name = "filter_profiles")
@@ -40,10 +42,6 @@ public class FilterProfile {
     @Column(name = "exclude_words", columnDefinition = "text[]")
     private List<String> excludeWords;
 
-
-    /** ISO-2 codes, e.g. ["IN"]. Empty/null = any country. */
-    @Column(name = "countries", columnDefinition = "text[]")
-    private List<String> countries;
 
     /** Canonical city names (LocationNormalizer.canonicalCity). Empty/null = any city. Ignored for remote roles. */
     @Column(name = "cities", columnDefinition = "text[]")

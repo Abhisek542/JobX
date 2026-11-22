@@ -1,7 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
 import { AppError } from '../../core/models/api-error.model';
 import { WorkMode } from '../../core/models/filter-profile.model';
-import { countryLabel } from '../../core/util/location';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
 import { ToastService } from '../../core/services/toast.service';
 import { parseList } from '../../core/util/text-lists';
@@ -115,20 +114,12 @@ import { OverlayShell } from './overlay-shell';
           </div>
         </div>
 
-        <div class="field" style="margin-top:15px">
-          <label for="pf-countries">Countries</label>
-          <input
-            id="pf-countries"
-            type="text"
-            placeholder="Any country"
-            [value]="countries()"
-            (input)="countries.set($any($event.target).value)"
-          />
-          <p class="hint">
-            Comma-separated names or codes. A role elsewhere is left out. Leave empty for any
-            country. A role whose board doesn't say where it is still shows up, marked
-            "location unknown".
-          </p>
+        <div class="note" style="margin:15px 0 15px">
+          <app-icon name="info" size="sm" />
+          <div>
+            Jobx tracks <b>roles in India</b> only. A role whose board doesn't say where it is
+            still shows up, marked "Location not listed".
+          </div>
         </div>
 
         <div class="field">
@@ -136,11 +127,11 @@ import { OverlayShell } from './overlay-shell';
           <input
             id="pf-cities"
             type="text"
-            placeholder="Any city"
+            placeholder="Any city in India"
             [value]="cities()"
             (input)="cities.set($any($event.target).value)"
           />
-          <p class="hint">Optional. Remote roles skip this check.</p>
+          <p class="hint">Optional, comma-separated. Remote roles skip this check.</p>
         </div>
 
         <fieldset class="field" style="border:0;padding:0;margin:0 0 6px">
@@ -178,7 +169,6 @@ export class FilterProfileModal {
   protected readonly excludeWords = signal('');
   protected readonly expMin = signal('');
   protected readonly expMax = signal('');
-  protected readonly countries = signal('');
   protected readonly cities = signal('');
   protected readonly workModes = signal<WorkMode[]>([]);
   protected readonly modeOptions: { value: WorkMode; label: string }[] = [
@@ -198,14 +188,8 @@ export class FilterProfileModal {
       this.excludeWords.set(profile.excludeWords.join(', '));
       this.expMin.set(profile.expMin == null ? '' : String(profile.expMin));
       this.expMax.set(profile.expMax == null ? '' : String(profile.expMax));
-      this.countries.set((profile.countries ?? []).map(countryLabel).join(', '));
       this.cities.set((profile.cities ?? []).join(', '));
       this.workModes.set(profile.workModes ?? []);
-    } else {
-      // Opt-in location (decided 2026-11-21): a NEW profile starts with India
-      // filled in, which the user can clear. Existing profiles are never
-      // given a country they didn't choose.
-      this.countries.set('India');
     }
   }
 
@@ -252,7 +236,6 @@ export class FilterProfileModal {
         excludeWords: parseList(this.excludeWords()),
         expMin,
         expMax,
-        countries: parseList(this.countries()),
         cities: parseList(this.cities()),
         workModes: this.workModes(),
       });

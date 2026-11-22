@@ -76,8 +76,8 @@ const DAY_SHADES = 6;
             <h1 id="lpHeroTitle">See the role <span class="lp-serif">before</span> the rush.</h1>
             <p class="lp-lead">
               JobX keeps a quiet watch on the careers boards of companies you pick. The moment a
-              role appears, it's scored against your keywords and on your screen — while the queue
-              is still short.
+              role in India appears, it's scored against your keywords and on your screen — while
+              the queue is still short.
             </p>
             <div class="lp-actions">
               <button class="lp-btn lp-btn-primary" type="button" (click)="openAuth('register')">

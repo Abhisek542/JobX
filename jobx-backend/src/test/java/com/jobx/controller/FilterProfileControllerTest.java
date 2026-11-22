@@ -81,8 +81,8 @@ class FilterProfileControllerTest {
 
     // ── V16: location preferences and rescore reporting ─────────────────────
 
-    private FilterProfileRequest withLocation(List<String> countries, List<String> cities, List<String> modes) {
-        return new FilterProfileRequest(List.of("java"), List.of(), null, null, countries, cities, modes);
+    private FilterProfileRequest withLocation(List<String> cities, List<String> modes) {
+        return new FilterProfileRequest(List.of("java"), List.of(), null, null, cities, modes);
     }
 
     @Test
@@ -90,38 +90,28 @@ class FilterProfileControllerTest {
         when(filterProfileRepository.findByUser(user)).thenReturn(Optional.empty());
 
         var response = controller.upsert(user, withLocation(
-                List.of("India", "in", "USA"), List.of("Bangalore", "Bengaluru", "Gurgaon"), List.of("remote", "On-site")));
+                List.of("Bangalore", "Bengaluru", "Gurgaon"), List.of("remote", "On-site")));
 
-        assertEquals(List.of("IN", "US"), response.countries());
         assertEquals(List.of("bengaluru", "gurugram"), response.cities());
         assertEquals(List.of("REMOTE", "ONSITE"), response.workModes());
     }
 
     @Test
-    void anUnknownCountryIsA400AndNothingIsSaved() {
-        ResponseStatusException e = assertThrows(ResponseStatusException.class, () ->
-                controller.upsert(user, withLocation(List.of("Atlantis"), null, null)));
-        assertEquals(400, e.getStatusCode().value());
-        verify(filterProfileRepository, never()).save(any());
-    }
-
-    @Test
     void unknownIsNotAWorkModeAUserCanPick() {
         assertThrows(ResponseStatusException.class, () ->
-                controller.upsert(user, withLocation(null, null, List.of("UNKNOWN"))));
+                controller.upsert(user, withLocation(null, List.of("UNKNOWN"))));
         assertThrows(ResponseStatusException.class, () ->
-                controller.upsert(user, withLocation(null, null, List.of("sometimes"))));
+                controller.upsert(user, withLocation(null, List.of("sometimes"))));
     }
 
     @Test
     void omittedLocationMeansNoConstraintNotIndia() {
         // Opt-in (decided 2026-11-21): an old client that sends no location
-        // fields must not silently gain a country filter.
+        // fields must not silently gain a city or work-mode filter.
         when(filterProfileRepository.findByUser(user)).thenReturn(Optional.empty());
 
         var response = controller.upsert(user, new FilterProfileRequest(List.of("java"), List.of(), null, null));
 
-        assertEquals(List.of(), response.countries());
         assertEquals(List.of(), response.cities());
         assertEquals(List.of(), response.workModes());
     }
@@ -130,12 +120,12 @@ class FilterProfileControllerTest {
     void theResponseSaysWhatTheRescoreDid() {
         when(filterProfileRepository.findByUser(user)).thenReturn(Optional.empty());
 
-        var done = controller.upsert(user, withLocation(null, null, null)).rescore();
+        var done = controller.upsert(user, withLocation(null, null)).rescore();
         assertEquals("DONE", done.state());
         assertEquals(1, done.created());
 
         when(coordinator.rescoreAfterSave(any(), any())).thenReturn(ProfileRescoreCoordinator.Outcome.QUEUED);
-        var queued = controller.upsert(user, withLocation(null, null, null)).rescore();
+        var queued = controller.upsert(user, withLocation(null, null)).rescore();
         assertEquals("QUEUED", queued.state());
         assertNull(queued.created());
     }

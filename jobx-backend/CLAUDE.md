@@ -1174,14 +1174,48 @@ v1 (below, "History") was replaced after `docs/job-matching-audit.md`. Abhisek
 approved every rule change; the audit's section 10 maps each finding to its fix.
 `MatchScorer.SCORING_VERSION = 2`, migration `V16__matching_v2.sql`. Each user
 has `keywords`, `excludeWords`, `expMin`, `expMax` and, since V16, optional
-`countries` (ISO-2), `cities` (canonical lower-case) and `workModes`.
+`cities` (canonical lower-case) and `workModes`. (V16's `countries` was
+dropped in V17: see India-only below.)
 
-0. **Location is a hard gate only when the profile opts in.** Empty lists =
-   no constraint (every pre-V16 profile). The frontend prefills India for a NEW
-   profile only. Job location is normalized by `LocationNormalizer` into
-   `country_codes`/`cities`/`workplace_type` (ATS hint wins). A role is kept if
-   any of its locations fits. **Unknown location passes**, labelled, never
-   assumed Indian. Remote roles skip the city check.
+**India-only ingestion (DECIDED 2026-11-22, migration `V17__india_only.sql`).**
+Jobx stores only postings in India, for every user, no opt-out. It is a fetch
+rule, not a scoring rule: `FetchScheduler.persistFetched` asks
+`IndiaLocationFilter.classify` about each new posting right after
+`applyNormalizedLocation()`.
+- Any location in India → kept (multi-location "Bengaluru; London" included).
+  A named foreign country/state/city, or a region that excludes India
+  (EMEA, Europe, LATAM, …) → dropped. Anything unplaceable (blank, "Multiple
+  locations", bare Remote/Anywhere/Global, APAC, Asia) → **kept**, shown as
+  "Location not listed". Missing a real job is worse than a stray foreign one.
+- A dropped posting is **tombstoned** in `expired_jobs` with `reason =
+  NON_INDIA` and `classifier_version`, so it isn't re-fetched (and paid a
+  detail call) every cycle. `NonIndiaTombstoneReaper` deletes NON_INDIA
+  tombstones from older versions at startup. **Bump
+  `IndiaLocationFilter.CLASSIFIER_VERSION` whenever the classifier or
+  `LocationNormalizer`'s vocabulary changes**, so earlier rejections get
+  re-judged.
+- A stored job whose refreshed location moved out of India is removed through
+  `JobRetentionSweeper.removeBatch(…, NON_INDIA)`: the TTL path (NEW/DISMISSED
+  matches deleted, SEEN/APPLIED kept as history).
+- Foreign jobs stored before V17 are left to the 6-day TTL (no purge).
+- `LocationNormalizer` knows the whole world (every ISO country, US states,
+  Canadian provinces, ~600 foreign cities, every Indian state/UT, ~150 Indian
+  cities and tech parks). Code trust rules are in its class comment.
+- **Before deploying a vocabulary change, run `tools/IndiaFilterDryRun`**
+  (test scope, usage in its javadoc) over exported real locations and skim the
+  UNKNOWN and NON_INDIA lists. First run (2026-11-22, 3,605 dev postings):
+  2,454 India, 1,136 dropped (all checked foreign), 15 unknown.
+- Per-fetch metrics `jobx.fetch.postings{outcome=dropped_non_india |
+  unknown_location | removed_non_india}` plus one INFO line per board.
+- Add-company counts are NOT India-filtered (a live preview counts the whole
+  board), so the card says "Jobx only shows the roles located in India"
+  rather than "N roles in India".
+
+0. **City / work-mode narrowing is a hard gate only when the profile opts
+   in.** Empty lists = no constraint. Job location is normalized by
+   `LocationNormalizer` into `country_codes`/`cities`/`workplace_type` (ATS
+   hint wins). A role is kept if any of its locations fits. **Unknown location
+   passes**, labelled. Remote roles skip the city check.
 1. **Exclude words are field-aware.** Title or employment-type hit → dropped.
    Description-only hit → −20 each, the role stays. Which word, which field is
    stored.
@@ -1244,8 +1278,10 @@ WatchedCompany  (id, user_id, company_id, status)   ← join row since V4
 Job             (id, company_id → companies, external_id, title, description,
                  location, exp_min, exp_max, apply_url, posted_at, ats_platform,
                  department?, team?, employment_type?)   ← display-only, since V8
-ExpiredJob      (id, company_id, external_id, posted_at, expired_at)  ← since V5
-                 tombstone: a job the TTL dropped, so a fetch can't re-add it
+ExpiredJob      (id, company_id, external_id, posted_at, expired_at,  ← since V5
+                 reason TTL|NON_INDIA, classifier_version)            ← since V17
+                 tombstone: a job the TTL or the India filter dropped, so a
+                 fetch can't re-add it
 Match           (id, user_id, job_id?, company_id, job_title, apply_url,
                  score, matched_keywords[], created_at, job_expired_at?,
                  status: new/seen/applied/dismissed)      ← job_id NULLABLE since V5
@@ -1253,7 +1289,7 @@ Match           (id, user_id, job_id?, company_id, job_title, apply_url,
 
 V16 (scoring v2) adds: `jobs.country_codes[]`, `cities[]`, `workplace_type`,
 `content_hash`, `last_checked_at`, `last_changed_at`;
-`filter_profiles.countries[]`, `cities[]`, `work_modes[]`;
+`filter_profiles.countries[]` (dropped in V17), `cities[]`, `work_modes[]`;
 `matches.scoring_version`, `scored_at`, `explanation` (jsonb). `location` is
 now scored (see the matching engine section).
 

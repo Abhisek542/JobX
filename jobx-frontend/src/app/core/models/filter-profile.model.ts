@@ -7,9 +7,8 @@ export interface FilterProfileResponse {
   excludeWords: string[];
   expMin: number | null;
   expMax: number | null;
-  /** ISO-3166 alpha-2 codes ("IN"). Empty = no country constraint (backend V16). */
-  countries: string[];
-  /** Canonical lower-case city names ("bengaluru"). Empty = any city. */
+  /** Canonical lower-case city names ("bengaluru"). Empty = any city in India.
+   *  There is no country list: Jobx is India-only (backend V17). */
   cities: string[];
   workModes: WorkMode[];
   updatedAt: string;
@@ -44,8 +43,6 @@ export interface FilterProfileRequest {
   excludeWords: string[];
   expMin: number | null;
   expMax: number | null;
-  /** Country names or codes; the backend normalizes ("India" → "IN") and 400s an unknown one. */
-  countries?: string[];
   cities?: string[];
   workModes?: WorkMode[];
 }

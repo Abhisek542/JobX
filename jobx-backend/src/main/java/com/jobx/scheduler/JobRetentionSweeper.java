@@ -6,6 +6,7 @@ import com.jobx.entity.Match;
 import com.jobx.repository.ExpiredJobRepository;
 import com.jobx.repository.JobRepository;
 import com.jobx.repository.MatchRepository;
+import com.jobx.scorer.IndiaLocationFilter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -114,6 +115,18 @@ public class JobRetentionSweeper {
     /** Public and called through the proxy above — @Transactional needs both. */
     @Transactional
     public SweepCounts expireBatch(List<Job> batch) {
+        return removeBatch(batch, ExpiredJob.Reason.TTL);
+    }
+
+    /**
+     * The four steps above for any reason a stored job has to go. FetchScheduler
+     * calls it with NON_INDIA when a refreshed posting moved out of India, so a
+     * job leaves the feed exactly one way: NEW/DISMISSED matches deleted,
+     * SEEN/APPLIED kept as history, a tombstone so the next fetch can't re-add
+     * it. Joins the caller's transaction when there is one.
+     */
+    @Transactional
+    public SweepCounts removeBatch(List<Job> batch, ExpiredJob.Reason reason) {
         List<UUID> jobIds = batch.stream().map(Job::getId).toList();
         Instant now = Instant.now();
 
@@ -133,6 +146,10 @@ public class JobRetentionSweeper {
             tombstone.setExternalId(job.getExternalId());
             tombstone.setPostedAt(effectivePostedAt(job));
             tombstone.setExpiredAt(now);
+            tombstone.setReason(reason);
+            if (reason == ExpiredJob.Reason.NON_INDIA) {
+                tombstone.setClassifierVersion(IndiaLocationFilter.CLASSIFIER_VERSION);
+            }
             return tombstone;
         }).toList();
         expiredJobRepository.saveAll(tombstones);
