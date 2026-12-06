@@ -14,7 +14,7 @@ merge leaves `main` deployable.
 
 | # | Decision | Why |
 |---|----------|-----|
-| D1 | **Frontend on Vercel** (`jobx.vercel.app`) | Angular builds to static files; Vercel's CDN is free and fast. |
+| D1 | **Frontend on Vercel** (`job-x-ten.vercel.app`) | Angular builds to static files; Vercel's CDN is free and fast. |
 | D2 | **Backend on Render Free** (`jobx-api-m0rn.onrender.com`; the planned `jobx-api.onrender.com` belongs to someone else), Docker image from `mcr.microsoft.com/playwright/java` | Vercel can't host it: long-running schedulers, Flyway at boot, Chromium, Java. |
 | D3 | **Chromium rendering off in prod** (`JOBX_CRAWLER_RENDER=false`) | Free = 512 MB total; JVM + one Chromium lane (100–200 MB) would OOM. No featured company (V12/V14) is `CUSTOM`/`RENDER`, so nothing is lost. Flip back on a bigger tier. |
 | D4 | **Database on Supabase Free**, via the **session pooler** (IPv4, port 5432), **Hikari pool = 5** | Supabase's direct connection is IPv6-only; Render has no outbound IPv6. Transaction pooler breaks prepared statements and Flyway locking. |
@@ -46,9 +46,9 @@ merge leaves `main` deployable.
 ## 2. Target architecture
 
 ```
-Browser ──HTTPS──▶ Vercel CDN  (jobx.vercel.app, static Angular build)
+Browser ──HTTPS──▶ Vercel CDN  (job-x-ten.vercel.app, static Angular build)
    │
-   └──HTTPS (CORS: only https://jobx.vercel.app)──▶ Render, Singapore
+   └──HTTPS (CORS: only https://job-x-ten.vercel.app)──▶ Render, Singapore
                                                     (jobx-api-m0rn.onrender.com)
                                                     Spring Boot, profile=prod
                                                     schedulers, no Chromium
@@ -161,7 +161,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
    1. **Gate**: resolve SHA; GitHub API → the `ci.yml` run for that SHA must be `success`, else stop.
    2. **Backend**: `POST https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys` with `{"commitId":"<sha>"}`; poll `GET …/deploys/{id}` until `live` (continue) or `build_failed`/`update_failed`/`canceled` (stop; Render keeps the old version). Timeout 15 min.
    3. **Frontend**: checkout SHA; `vercel pull --yes --environment=production`, `vercel build --prod`, `vercel deploy --prebuilt --prod` (working dir `jobx-frontend`).
-   4. **Smoke**: health = `UP`; `https://jobx.vercel.app/` → 200; `curl -X OPTIONS` preflight to the API with `Origin: https://jobx.vercel.app` and `Access-Control-Request-Method: GET` → `Access-Control-Allow-Origin` echoes it.
+   4. **Smoke**: health = `UP`; `https://job-x-ten.vercel.app/` → 200; `curl -X OPTIONS` preflight to the API with `Origin: https://job-x-ten.vercel.app` and `Access-Control-Request-Method: GET` → `Access-Control-Allow-Origin` echoes it.
    - Secrets (in the `production` environment): `RENDER_API_KEY`, `RENDER_SERVICE_ID`, `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. App secrets (DB, JWT) live **only** in Render.
 4. **Branch protection on `main`**: require `ci.yml` checks to pass before merging.
 
@@ -195,7 +195,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
    | `JOBX_DB_USERNAME` | `postgres.<project-ref>` |
    | `JOBX_DB_PASSWORD` | Supabase DB password |
    | `JOBX_JWT_SECRET` | `openssl rand -base64 48` |
-   | `JOBX_CORS_ORIGINS` | `https://jobx.vercel.app` |
+   | `JOBX_CORS_ORIGINS` | `https://job-x-ten.vercel.app` |
    | `JOBX_CRAWLER_RENDER` | `false` |
    | `JOBX_CATALOG_CURATED` | `true` |
 4. Create an API key (Account settings) → GitHub secret `RENDER_API_KEY`; service id (`srv-…`) → `RENDER_SERVICE_ID`.
@@ -203,7 +203,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
 ### Vercel
 1. Import the repo; root directory `jobx-frontend`; framework Angular; output `dist/jobx-frontend/browser` (confirm against the actual build output).
 2. Git deploys of `main` are switched off in `jobx-frontend/vercel.json` (`git.deploymentEnabled.main: false`); previews on other branches stay on. Production ships only through `deploy.yml`.
-3. Claim the project name so the domain is `jobx.vercel.app` (if taken, pick another and update `environment.prod.ts`, `JOBX_CORS_ORIGINS`, and `deploy.yml` smoke URLs together).
+3. Domain is `job-x-ten.vercel.app` (`jobx` was taken; assigned 2026-12-06). If it ever changes, update `JOBX_CORS_ORIGINS` on Render and `WEB_URL` in `deploy.yml` together.
 4. Token → `VERCEL_TOKEN`; `.vercel/project.json` (from `vercel link`) → `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
 
 ### GitHub
@@ -228,7 +228,7 @@ Do this after the first deploy is live, so it doesn't fail while there is nothin
 1. Actions → **Deploy to prod** → run on `main` → approve.
 2. Render logs: Flyway applies V1–V17 (or whatever is latest on the deployed SHA); no validator failure; scheduler starts.
 3. `curl https://jobx-api-m0rn.onrender.com/actuator/health` → `{"status":"UP"}` (and nothing else).
-4. Open `https://jobx.vercel.app`, register your account.
+4. Open `https://job-x-ten.vercel.app`, register your account.
 5. **Promote yourself** in Supabase SQL editor:
    `UPDATE users SET role = 'ADMIN' WHERE email = '<your email>';` — takes effect on the next request (the role is re-read from the DB), no re-login needed.
 6. `POST /admin/fetch` with your token → jobs appear without waiting 30 min.
