@@ -16,8 +16,9 @@ import java.util.Optional;
  *
  * A stuck scheduler behind a live HTTP server is the silent failure mode:
  * every request still answers, but no board is polled again. Folding it into
- * /actuator/health makes the keep-alive pinger fail (GitHub emails) and lets
- * Render restart the instance on a sustained DOWN.
+ * /actuator/health makes the cron-job.org keep-alive pinger fail (it emails,
+ * with the hourly GitHub Keep-alive check as a backup alert) and lets Render
+ * restart the instance on a sustained DOWN.
  *
  * Stale means the last COMPLETED cycle is older than 2.5 × jobx.fetch.interval-ms
  * (75 min at the default 30). The scheduler uses a fixed delay, so a healthy gap
