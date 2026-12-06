@@ -40,7 +40,7 @@ concurrency:
 
 env:
   API_URL: ${{ vars.API_URL }}
-  WEB_URL: https://jobx.vercel.app
+  WEB_URL: https://job-x-ten.vercel.app
 
 jobs:
   gate:
