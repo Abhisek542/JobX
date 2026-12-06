@@ -34,7 +34,7 @@ These tokens are copied exactly from the DB; case matters. Display names are cor
 | GitLab | GREENHOUSE | gitlab |
 | Mixpanel | GREENHOUSE | mixpanel |
 | Crunchyroll | GREENHOUSE | crunchyroll |
-| Thoughtworks | GREENHOUSE | thoughtworks |
+| Thoughtworks | ASHBY | thoughtworks |
 | Apna | WORKABLE | apna |
 | Atlan | ASHBY | atlan |
 | Aspora | ASHBY | Aspora |
