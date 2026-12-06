@@ -1,9 +1,15 @@
-# Keep-alive pinger — production-deployment.md D7/D14, PR 5 step 2.
+# Hourly backup health alert — production-deployment.md D7/D14.
 #
-# Render Free sleeps after 15 min without traffic, which would stop the fetch
-# scheduler. A ping every 10 min keeps it awake. /actuator/health includes the
+# This workflow does NOT keep Render awake. Render Free sleeps after 15 min
+# without inbound traffic, and GitHub's `schedule` is best effort: a */10 cron
+# here ran only 38 times in 15 days (4–26 h apart). The external pinger
+# (cron-job.org, every 5 min, see the setup runbook) keeps the service awake.
+#
+# What this does: once an hour, check /actuator/health. It includes the
 # scheduler-staleness indicator, so a stalled scheduler answers 503 and this
-# workflow fails -> GitHub's failed-workflow email is the alert.
+# workflow fails -> GitHub's failed-workflow email is a second alert next to
+# the pinger's own. Late or skipped runs are harmless for that purpose. Run it
+# by hand (workflow_dispatch) for an on-demand check.
 #
 # GitHub disables scheduled workflows after 60 days without repo activity; any
 # commit re-enables it.
@@ -11,7 +17,8 @@ name: Keep-alive
 
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    # Minute 17, not 0: the top of the hour is GitHub's busiest slot.
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions: {}
