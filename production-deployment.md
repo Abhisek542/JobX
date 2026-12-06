@@ -55,7 +55,7 @@ Browser ──HTTPS──▶ Vercel CDN  (jobx.vercel.app, static Angular build)
                                                         │ JDBC, sslmode=require
                                                         ▼
                                           Supabase session pooler, Singapore
-                                          aws-0-ap-southeast-1.pooler.supabase.com:5432
+                                          aws-1-ap-southeast-1.pooler.supabase.com:5432
                                           Data API: OFF
 
 GitHub Actions: ci.yml (PR + main) · keepalive.yml (hourly backup alert) · deploy.yml (manual, approved)
@@ -182,7 +182,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
 1. New project, region **Southeast Asia (Singapore)**, strong DB password (password manager).
 2. **Settings → API → Data API → disable.** (D15 — do not skip.)
 3. Connect → **Session pooler** → copy host and user (`postgres.<project-ref>`).
-   `JOBX_DB_URL=jdbc:postgresql://aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require`
+   `JOBX_DB_URL=jdbc:postgresql://aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres?sslmode=require`
 
 ### Render
 1. New **Web Service** from the GitHub repo, region **Singapore**, plan **Free**, runtime **Docker**, root dir `jobx-backend`.
@@ -202,7 +202,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
 
 ### Vercel
 1. Import the repo; root directory `jobx-frontend`; framework Angular; output `dist/jobx-frontend/browser` (confirm against the actual build output).
-2. Settings → Git → turn off **automatic production deployments** for `main` (previews may stay on).
+2. Git deploys of `main` are switched off in `jobx-frontend/vercel.json` (`git.deploymentEnabled.main: false`); previews on other branches stay on. Production ships only through `deploy.yml`.
 3. Claim the project name so the domain is `jobx.vercel.app` (if taken, pick another and update `environment.prod.ts`, `JOBX_CORS_ORIGINS`, and `deploy.yml` smoke URLs together).
 4. Token → `VERCEL_TOKEN`; `.vercel/project.json` (from `vercel link`) → `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
 
