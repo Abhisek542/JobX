@@ -1,11 +1,12 @@
 # Production deployment — plan
 
-Status: **planned, not started** (agreed 2026-11-21 in a grilling session).
+Status: **code done (PRs 1–5 merged by 2026-12-06), setup runbook not started, nothing deployed.**
+Agreed 2026-11-21 in a grilling session.
 Scope: take Jobx from local-only to a public beta on Vercel + Render + Supabase,
 with profile-based configuration that refuses to start when misconfigured.
 
-No code has been written for this yet. Each section under "Implementation"
-is one PR; they are ordered so every merge leaves `main` deployable.
+Each section under "Implementation" is one PR; they were ordered so every
+merge leaves `main` deployable.
 
 ---
 
@@ -18,25 +19,27 @@ is one PR; they are ordered so every merge leaves `main` deployable.
 | D3 | **Chromium rendering off in prod** (`JOBX_CRAWLER_RENDER=false`) | Free = 512 MB total; JVM + one Chromium lane (100–200 MB) would OOM. No featured company (V12/V14) is `CUSTOM`/`RENDER`, so nothing is lost. Flip back on a bigger tier. |
 | D4 | **Database on Supabase Free**, via the **session pooler** (IPv4, port 5432), **Hikari pool = 5** | Supabase's direct connection is IPv6-only; Render has no outbound IPv6. Transaction pooler breaks prepared statements and Flyway locking. |
 | D5 | **Render and Supabase both in Singapore** | Every query is a round trip; same region ≈ 1–2 ms vs 60–250 ms cross-region. Neither host has India; Singapore is the closest common region to users. |
-| D6 | **Empty prod database** | Flyway V1–V15 builds the schema and seeds the featured catalog. No local test users or stale jobs carried over. |
-| D7 | **Keep-alive pinger in GitHub Actions** every 10 min | Render Free sleeps after 15 min idle, which would stop the scheduler. 750 free hours ≥ 744 h/month for one service. Scheduler traffic also stops Supabase Free's 7-day pause. |
+| D6 | **Empty prod database** | Flyway (V1–V17 as of 2026-12-06) builds the schema and seeds the featured catalog. No local test users or stale jobs carried over. |
+| D7 | **Keep-alive pinger on cron-job.org** every 5 min; `keepalive.yml` demoted to an **hourly backup health alert** (changed 2026-12-06) | Render Free sleeps after 15 min without inbound traffic, which would stop the scheduler. GitHub's `schedule` can't prevent that: the original `*/10` cron ran only 38 times in 15 days, 4–26 h apart. 750 free hours ≥ 744 h/month for one service. Scheduler traffic also stops Supabase Free's 7-day pause. |
 | D8 | **Exactly two profiles: `dev`, `prod`** | No staging on free tiers (second Render service would blow the hour budget). Anything else refuses to start. |
 | D9 | **Prod startup validation: 10 rules** (§3), checked before Flyway/Hikari touch the DB | A bad env var fails a deploy in ~1 s with one message listing all problems; Render keeps the old version serving. |
 | D10 | **`/admin/**` requires `ADMIN`**; one endpoint `POST /admin/fetch`. `/dev/**` also requires `ADMIN` (still dev-only). First admin is promoted by **SQL only**. | Nothing in the app can grant admin — no bootstrap secret, no setting. |
 | D11 | **Default subdomains; Vercel previews blocked by CORS** | Previews have per-push URLs and rule 5 forbids wildcards. Previews still build (catches build breaks). |
 | D12 | **Manual deploys** via a `workflow_dispatch` "Deploy to prod" workflow, gated by CI and a **required reviewer** on the `production` GitHub environment | Merging to `main` ≠ shipping. Backend deploys first and must be `live` before the frontend goes out. Picking an older SHA is the rollback. |
 | D13 | **Proxy-aware client IP in prod** (`server.forward-headers-strategy: native`) | Behind Render's load balancer every request has the same `getRemoteAddr()`, so `RateLimitFilter` would make one global bucket — 10 logins/min for the whole site, and a trivial lockout for everyone. |
-| D14 | **Scheduler staleness in `/actuator/health`** | A stalled scheduler with a live HTTP server is the silent failure mode. DOWN → pinger fails → GitHub emails you; Render restarts on sustained DOWN. |
+| D14 | **Scheduler staleness in `/actuator/health`** | A stalled scheduler with a live HTTP server is the silent failure mode. DOWN → the pinger fails and emails you (the hourly GitHub check emails too, as backup); Render restarts on sustained DOWN. |
 | D15 | **Supabase Data API disabled** (dashboard toggle, setup runbook) | Supabase exposes every `public` table over REST with the public anon key; with RLS off, `users` (emails + bcrypt hashes) would be readable by anyone. Jobx never uses that API. |
 | D16 | **Open registration** | Fetch cost scales with the featured list, not users (fetches are per company). Existing limits: 10 auth attempts/min/IP, 50 watches/account, curated catalog. |
 
 ### Accepted risks (deferred to the next phase)
 
 - **No backups.** Supabase Free has none you can restore. Lost-forever data: `users`, `watched_companies`, `filter_profiles`, match statuses. Jobs/catalog are rebuildable. Fix: Supabase Pro, when real users arrive.
-- **No RLS defense in depth.** Next phase: V16 migration enabling RLS (no policies) on every table, plus an 11th prod startup rule refusing to boot if any `public` table has RLS off. Until then D15 (Data API off) is the only lock on Supabase's REST door.
+- **No RLS defense in depth.** Next phase: a new migration (V18 or later; V16–V17 are taken) enabling RLS (no policies) on every table, plus an 11th prod startup rule refusing to boot if any `public` table has RLS off. Until then D15 (Data API off) is the only lock on Supabase's REST door.
 - **No staging environment.**
-- **Cold starts** (~30–60 s) on every deploy/restart; GitHub may delay scheduled pings under load.
-- **GitHub disables scheduled workflows after 60 days with no repo activity** — the pinger would stop silently. Any commit re-enables it.
+- **Cold starts** (~30–60 s) on every deploy/restart.
+- **Keep-alive depends on a third party** (cron-job.org). If it stops, the backend sleeps; the hourly GitHub check is not frequent enough to prevent that, but its failure email can still tell you.
+- **Repo is public** (since 2026-12-06). History was scanned for secrets that day: none. App secrets live only in Render, deploy secrets only in the `production` environment.
+- **GitHub disables scheduled workflows after 60 days with no repo activity** — the hourly backup alert would stop silently. Any commit re-enables it.
 
 ---
 
@@ -55,7 +58,8 @@ Browser ──HTTPS──▶ Vercel CDN  (jobx.vercel.app, static Angular build)
                                           aws-0-ap-southeast-1.pooler.supabase.com:5432
                                           Data API: OFF
 
-GitHub Actions: ci.yml (PR + main) · keepalive.yml (*/10) · deploy.yml (manual, approved)
+GitHub Actions: ci.yml (PR + main) · keepalive.yml (hourly backup alert) · deploy.yml (manual, approved)
+cron-job.org: GET /actuator/health every 5 min (keeps Render awake, emails on failure)
 ```
 
 ---
@@ -146,15 +150,13 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
 
 ### PR 5 — GitHub Actions
 
-There is no `.github/` yet.
-
 1. **`.github/workflows/ci.yml`** — on `pull_request` and `push` to `main`:
    - `backend`: `actions/setup-java@v4` (temurin 17, maven cache), `cd jobx-backend && ./mvnw -B verify`. Tests need no DB.
    - `frontend`: `actions/setup-node@v4` (node version from `packageManager`/LTS, npm cache), `npm ci`, `npx ng test --watch=false`, `npx ng build --configuration production`.
    - Docker build check (`docker build jobx-backend`, no push) so a broken Dockerfile fails CI, not a deploy.
-2. **`.github/workflows/keepalive.yml`** — `schedule: '*/10 * * * *'` + `workflow_dispatch`:
+2. **`.github/workflows/keepalive.yml`** — `schedule: '17 * * * *'` (hourly; originally `*/10`, see D7) + `workflow_dispatch`:
    `curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 https://jobx-api.onrender.com/actuator/health`.
-   Failure → GitHub's default failed-workflow email (D14).
+   Failure → GitHub's default failed-workflow email (D14). Backup alert only; it does not keep Render awake.
 3. **`.github/workflows/deploy.yml`** — `workflow_dispatch` with input `sha` (default: `main` HEAD); `environment: production` (required reviewer); `concurrency: { group: prod-deploy, cancel-in-progress: false }`:
    1. **Gate**: resolve SHA; GitHub API → the `ci.yml` run for that SHA must be `success`, else stop.
    2. **Backend**: `POST https://api.render.com/v1/services/$RENDER_SERVICE_ID/deploys` with `{"commitId":"<sha>"}`; poll `GET …/deploys/{id}` until `live` (continue) or `build_failed`/`update_failed`/`canceled` (stop; Render keeps the old version). Timeout 15 min.
@@ -207,27 +209,36 @@ There is no `.github/` yet.
 ### GitHub
 1. Environment `production`: add yourself as **required reviewer**; add the five secrets.
 2. Branch protection on `main` (PR 5, step 4).
+3. Leave the **Keep-alive** workflow disabled until the first deploy is live (it was disabled on 2026-12-06 because it pinged a URL that isn't ours yet). Re-enable it in checklist step 11.
+
+### cron-job.org (keep-alive, D7)
+Do this after the first deploy is live, so it doesn't fail while there is nothing to ping.
+1. Free account; new cronjob: URL `<API_URL>/actuator/health`, every **5 minutes**, method GET.
+2. Request timeout: the maximum the free plan allows (a cold start takes 30–60 s; an occasional timeout right after a deploy is expected).
+3. Notifications: email on failure, and on recovery.
+4. Its address is a third place to update if the backend URL changes (with `deploy.yml` and `keepalive.yml`).
 
 ---
 
 ## 6. First deploy checklist
 
 1. Actions → **Deploy to prod** → run on `main` → approve.
-2. Render logs: Flyway applies V1–V15; no validator failure; scheduler starts.
+2. Render logs: Flyway applies V1–V17 (or whatever is latest on the deployed SHA); no validator failure; scheduler starts.
 3. `curl https://jobx-api.onrender.com/actuator/health` → `{"status":"UP"}` (and nothing else).
 4. Open `https://jobx.vercel.app`, register your account.
 5. **Promote yourself** in Supabase SQL editor:
-   `UPDATE users SET role = 'ADMIN' WHERE email = '<your email>';` — then log out and back in.
+   `UPDATE users SET role = 'ADMIN' WHERE email = '<your email>';` — takes effect on the next request (the role is re-read from the DB), no re-login needed.
 6. `POST /admin/fetch` with your token → jobs appear without waiting 30 min.
 7. **Verify client IP (D13)**: make a request and compare the IP Spring sees (temporary log line or the rate-limit WARN) with your real public IP. If it's a Render/Cloudflare edge IP instead, extend `server.tomcat.remoteip.internal-proxies` with Render's documented ranges and redeploy.
 8. Check `https://<project-ref>.supabase.co/rest/v1/users` with the anon key → must **not** return data (D15).
 9. Confirm a Vercel preview URL gets a CORS error against the prod API (D11).
 10. Watch memory in Render metrics over a few fetch cycles; expect well under 512 MB.
-11. Wait one keepalive interval; confirm the workflow ran green.
+11. Set up cron-job.org (runbook above) and confirm its first runs are green. Re-enable the **Keep-alive** workflow, run it once by hand and confirm it's green.
+12. After 30 min of no browser traffic, confirm the backend didn't sleep (the next request answers without a 30–60 s cold start).
 
 ## 7. Next phase (not in this plan)
 
-- RLS on all tables (V16) + startup rule R11.
+- RLS on all tables (new migration, V18+) + startup rule R11.
 - Supabase Pro for backups (or nightly encrypted `pg_dump`).
 - Bigger Render tier → re-enable Chromium (lift R6), raise heap.
 - Custom domain (`environment.prod.ts`, `JOBX_CORS_ORIGINS`, deploy smoke URLs).
