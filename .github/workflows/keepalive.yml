@@ -11,6 +11,9 @@
 # the pinger's own. Late or skipped runs are harmless for that purpose. Run it
 # by hand (workflow_dispatch) for an on-demand check.
 #
+# The backend address comes from the repository variable API_URL, shared with
+# deploy.yml.
+#
 # GitHub disables scheduled workflows after 60 days without repo activity; any
 # commit re-enables it.
 name: Keep-alive
@@ -34,7 +37,13 @@ jobs:
     steps:
       # Retries cover a cold start (~30–60 s) after a deploy or restart.
       - name: Ping backend health
+        env:
+          API_URL: ${{ vars.API_URL }}
         run: |
+          if [ -z "$API_URL" ]; then
+            echo "::error::Repository variable API_URL is not set."
+            exit 1
+          fi
           curl --fail --silent --show-error \
             --retry 3 --retry-delay 20 --retry-all-errors --max-time 90 \
-            https://jobx-api.onrender.com/actuator/health
+            "$API_URL/actuator/health"

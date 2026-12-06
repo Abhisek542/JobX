@@ -1,6 +1,6 @@
 # Production deployment — plan
 
-Status: **code done (PRs 1–5 merged by 2026-12-06), setup runbook not started, nothing deployed.**
+Status: **code done (PRs 1–5 merged by 2026-12-06); Render service created 2026-12-06 (`jobx-api-m0rn.onrender.com`), not yet deployed successfully.**
 Agreed 2026-11-21 in a grilling session.
 Scope: take Jobx from local-only to a public beta on Vercel + Render + Supabase,
 with profile-based configuration that refuses to start when misconfigured.
@@ -15,7 +15,7 @@ merge leaves `main` deployable.
 | # | Decision | Why |
 |---|----------|-----|
 | D1 | **Frontend on Vercel** (`jobx.vercel.app`) | Angular builds to static files; Vercel's CDN is free and fast. |
-| D2 | **Backend on Render Free** (`jobx-api.onrender.com`), Docker image from `mcr.microsoft.com/playwright/java` | Vercel can't host it: long-running schedulers, Flyway at boot, Chromium, Java. |
+| D2 | **Backend on Render Free** (`jobx-api-m0rn.onrender.com`; the planned `jobx-api.onrender.com` belongs to someone else), Docker image from `mcr.microsoft.com/playwright/java` | Vercel can't host it: long-running schedulers, Flyway at boot, Chromium, Java. |
 | D3 | **Chromium rendering off in prod** (`JOBX_CRAWLER_RENDER=false`) | Free = 512 MB total; JVM + one Chromium lane (100–200 MB) would OOM. No featured company (V12/V14) is `CUSTOM`/`RENDER`, so nothing is lost. Flip back on a bigger tier. |
 | D4 | **Database on Supabase Free**, via the **session pooler** (IPv4, port 5432), **Hikari pool = 5** | Supabase's direct connection is IPv6-only; Render has no outbound IPv6. Transaction pooler breaks prepared statements and Flyway locking. |
 | D5 | **Render and Supabase both in Singapore** | Every query is a round trip; same region ≈ 1–2 ms vs 60–250 ms cross-region. Neither host has India; Singapore is the closest common region to users. |
@@ -49,7 +49,7 @@ merge leaves `main` deployable.
 Browser ──HTTPS──▶ Vercel CDN  (jobx.vercel.app, static Angular build)
    │
    └──HTTPS (CORS: only https://jobx.vercel.app)──▶ Render, Singapore
-                                                    (jobx-api.onrender.com)
+                                                    (jobx-api-m0rn.onrender.com)
                                                     Spring Boot, profile=prod
                                                     schedulers, no Chromium
                                                         │ JDBC, sslmode=require
@@ -141,12 +141,12 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
 
 ### PR 4 — frontend config
 
-1. **`src/environments/environment.ts`** (`apiBase: 'http://localhost:8080'`) and **`environment.prod.ts`** (`apiBase: 'https://jobx-api.onrender.com'`).
+1. **`src/environments/environment.ts`** (`apiBase: 'http://localhost:8080'`) and **`environment.prod.ts`** (`apiBase: 'https://jobx-api-m0rn.onrender.com'` since 2026-12-06).
 2. **`angular.json`** production config: `fileReplacements` swapping the two.
 3. **`core/api/api-base.ts`**: factory returns `environment.apiBase`.
 4. **`core/interceptors/error-mapping.ts`**: the "can't reach … localhost:8080" message names the configured API base instead; update `error-mapping.spec.ts`.
 5. **`jobx-frontend/vercel.json`**: SPA fallback — `{"rewrites":[{"source":"/(.*)","destination":"/index.html"}]}` (static files are served before rewrites apply).
-6. Verify: `ng test`; `ng build --configuration production` and grep the bundle for `jobx-api.onrender.com` and absence of `localhost:8080`.
+6. Verify: `ng test`; `ng build --configuration production` and grep the bundle for `jobx-api-m0rn.onrender.com` and absence of `localhost:8080`.
 
 ### PR 5 — GitHub Actions
 
@@ -155,7 +155,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
    - `frontend`: `actions/setup-node@v4` (node version from `packageManager`/LTS, npm cache), `npm ci`, `npx ng test --watch=false`, `npx ng build --configuration production`.
    - Docker build check (`docker build jobx-backend`, no push) so a broken Dockerfile fails CI, not a deploy.
 2. **`.github/workflows/keepalive.yml`** — `schedule: '17 * * * *'` (hourly; originally `*/10`, see D7) + `workflow_dispatch`:
-   `curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 https://jobx-api.onrender.com/actuator/health`.
+   `curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 "$API_URL/actuator/health"`, with `API_URL` from the repository variable `vars.API_URL` (since 2026-12-06).
    Failure → GitHub's default failed-workflow email (D14). Backup alert only; it does not keep Render awake.
 3. **`.github/workflows/deploy.yml`** — `workflow_dispatch` with input `sha` (default: `main` HEAD); `environment: production` (required reviewer); `concurrency: { group: prod-deploy, cancel-in-progress: false }`:
    1. **Gate**: resolve SHA; GitHub API → the `ci.yml` run for that SHA must be `success`, else stop.
@@ -171,7 +171,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
 - Keepalive adds `--retry-all-errors`, so a 503 from a cold start or a DOWN scheduler is retried before the run fails.
 - Deploy is two jobs. `gate` has no environment, so a SHA without green CI fails before anyone is asked to approve. `deploy` (environment `production`) does backend, frontend and smoke in one job, so there is one approval per run.
 - The Vercel CLI (pinned `vercel@65.9.0`) runs from the **repo root**, not `jobx-frontend`, because the project's Root Directory setting is applied relative to where the CLI runs.
-- `API_URL` / `WEB_URL` are set once at the top of `deploy.yml`. Change them together with `environment.prod.ts` and `JOBX_CORS_ORIGINS`.
+- `WEB_URL` is set once at the top of `deploy.yml`; change it together with `JOBX_CORS_ORIGINS`. `API_URL` comes from the repository variable `vars.API_URL` (shared with `keepalive.yml`, since 2026-12-06); change it together with `environment.prod.ts` and the cron-job.org job. Both workflows fail early with a clear error if the variable is unset.
 - The CORS smoke preflights `OPTIONS /matches`. Step 4 (branch protection) is a GitHub setting. Require the checks **Backend tests**, **Frontend tests + prod build** and **Backend Docker image builds**.
 
 ---
@@ -209,14 +209,17 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
 ### GitHub
 1. Environment `production`: add yourself as **required reviewer**; add the five secrets.
 2. Branch protection on `main` (PR 5, step 4).
-3. Leave the **Keep-alive** workflow disabled until the first deploy is live (it was disabled on 2026-12-06 because it pinged a URL that isn't ours yet). Re-enable it in checklist step 11.
+3. Repository **variable** (Settings → Secrets and variables → Actions → Variables) `API_URL` = `https://jobx-api-m0rn.onrender.com` (no trailing slash). Read by `deploy.yml` and `keepalive.yml`.
+4. Leave the **Keep-alive** workflow disabled until the first deploy is live (it was disabled on 2026-12-06 because it pinged a URL that isn't ours yet). Re-enable it in checklist step 11.
 
 ### cron-job.org (keep-alive, D7)
+Full setup, settings and verification: **`cron-plan.md`** (the steps below are the short version; if they disagree, that file wins).
 Do this after the first deploy is live, so it doesn't fail while there is nothing to ping.
 1. Free account; new cronjob: URL `<API_URL>/actuator/health`, every **5 minutes**, method GET.
 2. Request timeout: the maximum the free plan allows (a cold start takes 30–60 s; an occasional timeout right after a deploy is expected).
 3. Notifications: email on failure, and on recovery.
-4. Its address is a third place to update if the backend URL changes (with `deploy.yml` and `keepalive.yml`).
+4. Its address is a third place to update if the backend URL changes (with the `API_URL` repository variable and `environment.prod.ts`).
+5. Record here once set up: job owner account: _(fill in, no password)_; enabled on: _(date)_.
 
 ---
 
@@ -224,7 +227,7 @@ Do this after the first deploy is live, so it doesn't fail while there is nothin
 
 1. Actions → **Deploy to prod** → run on `main` → approve.
 2. Render logs: Flyway applies V1–V17 (or whatever is latest on the deployed SHA); no validator failure; scheduler starts.
-3. `curl https://jobx-api.onrender.com/actuator/health` → `{"status":"UP"}` (and nothing else).
+3. `curl https://jobx-api-m0rn.onrender.com/actuator/health` → `{"status":"UP"}` (and nothing else).
 4. Open `https://jobx.vercel.app`, register your account.
 5. **Promote yourself** in Supabase SQL editor:
    `UPDATE users SET role = 'ADMIN' WHERE email = '<your email>';` — takes effect on the next request (the role is re-read from the DB), no re-login needed.

@@ -15,8 +15,11 @@
 # RENDER_SERVICE_ID, VERCEL_TOKEN, VERCEL_ORG_ID, VERCEL_PROJECT_ID.
 # App secrets (DB, JWT) live only in Render.
 #
-# If the default subdomains change (custom domain, taken Vercel name), update
-# API_URL / WEB_URL here together with environment.prod.ts and JOBX_CORS_ORIGINS.
+# The backend address comes from the repository variable API_URL (Settings ->
+# Secrets and variables -> Actions -> Variables), shared with keepalive.yml.
+# If it changes, also update environment.prod.ts and the cron-job.org job.
+# If the Vercel address changes, update WEB_URL here together with
+# JOBX_CORS_ORIGINS on Render.
 name: Deploy to prod
 
 on:
@@ -36,7 +39,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  API_URL: https://jobx-api.onrender.com
+  API_URL: ${{ vars.API_URL }}
   WEB_URL: https://jobx.vercel.app
 
 jobs:
@@ -47,6 +50,15 @@ jobs:
     outputs:
       sha: ${{ steps.resolve.outputs.sha }}
     steps:
+      - name: Require the API_URL repository variable
+        env:
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::error::Repository variable API_URL is not set (Settings -> Secrets and variables -> Actions -> Variables)."
+            exit 1
+          fi
+
       - name: Resolve SHA
         id: resolve
         env:
