@@ -2,7 +2,7 @@
 
 Date: 2026-12-12 · Commit: `a25f038`
 
-> **Status:** H1–H5, H7, M1, M2, M3 and M6 are fixed on branch `task/UI_Audit` (PR #61). H6 and H8 are fixed on `task/ui-loading-states`, stacked on it. Everything else is still open. The findings, screenshots and line numbers below describe the code **before** those fixes.
+> **Status:** every high and medium issue is fixed. H1–H5, H7, M1, M2, M3 and M6 are on `task/UI_Audit` (PR #61), H6, H8 and L6 on `task/ui-loading-states` (PR #62), and M4, M5 and M7–M14 on `task/ui-medium-fixes`, each stacked on the one before. The other low items are still open. The findings, screenshots and line numbers below describe the code **before** those fixes.
 
 ## Summary
 

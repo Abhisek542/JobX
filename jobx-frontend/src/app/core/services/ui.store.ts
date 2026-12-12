@@ -1,7 +1,9 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, computed, signal } from '@angular/core';
 import { readStorage, writeStorage } from '../util/storage';
 
 const COLLAPSED_KEY = 'jobx-nav-collapsed';
+/** Must match the breakpoint in _layout.scss where the sidebar becomes a slide-in menu. */
+const NARROW = '(max-width: 900px)';
 
 /**
  * Chrome-level UI state: which global overlay is open, and the sidebar's
@@ -14,6 +16,20 @@ export class UiStore {
   readonly preferencesOpen = signal(false);
   readonly navCollapsed = signal(readStorage(COLLAPSED_KEY) === '1');
   readonly mobileNavOpen = signal(false);
+
+  private readonly narrow = signal(false);
+  /** The slide-in menu always shows its labels; the saved preference is desktop-only. */
+  readonly collapsed = computed(() => this.navCollapsed() && !this.narrow());
+
+  constructor() {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia(NARROW);
+    this.narrow.set(query.matches);
+    query.addEventListener('change', (event) => {
+      this.narrow.set(event.matches);
+      if (!event.matches) this.closeMobileNav();
+    });
+  }
 
   openAddCompany(): void {
     this.mobileNavOpen.set(false);

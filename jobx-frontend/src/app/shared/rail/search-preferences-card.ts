@@ -7,7 +7,7 @@ import { SkeletonLines } from '../ui/skeleton-lines';
  * Rail panel 1 of 2 (change #1, uiux_plan.md §0).
  *
  * Shows the three rules that ARE the matching engine, with the same wording the
- * mockup used: keywords are OR, exclude words drop the role entirely,
+ * mockup used: keywords are OR, an exclude word drops the role on a title hit,
  * experience only nudges the score. There is no "Roles" row — the API has no
  * such field (frontend_constraints.md §9).
  */
