@@ -57,6 +57,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       [grouped]="feed.grouped()"
       [groupOrder]="feed.groupOrder()"
       [counts]="feed.statusCounts()"
+      [countsKnown]="feed.loaded()"
       (statusChange)="feed.setStatusFilter($event)"
       (sortChange)="feed.setSort($event)"
       (groupedChange)="feed.setGrouped($event)"
@@ -75,7 +76,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       }
     </div>
 
-    @if (feed.loading() && !feed.loaded()) {
+    @if ((feed.loading() && !feed.loaded()) || waitingForEmptyReason()) {
       <div aria-busy="true" aria-label="Loading matches">
         @for (i of skeletons; track i) {
           <div class="skeleton"></div>
@@ -88,7 +89,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
         heading="Couldn't load your matches"
         [body]="error.detail"
       >
-        <button class="btn btn-primary" type="button" (click)="feed.reload()">Try again</button>
+        <button class="btn btn-primary" type="button" (click)="retry()">Try again</button>
       </app-empty-state>
     } @else if (feed.grouped() && feed.groups().length) {
       <!--
@@ -173,6 +174,16 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
           Set your keywords
         </button>
       </app-empty-state>
+    } @else if (!watchlist.loaded() || !profile.known()) {
+      <!-- No roles, and the request that would explain why failed. -->
+      <app-empty-state
+        icon="alert"
+        tone="bad"
+        heading="No matches to show"
+        body="Jobx couldn't load your watchlist or preferences, so it can't say why. Try again in a minute."
+      >
+        <button class="btn btn-primary" type="button" (click)="retry()">Try again</button>
+      </app-empty-state>
     } @else {
       <app-empty-state
         [heading]="EMPTY_TITLE[feed.status()]"
@@ -237,6 +248,7 @@ export class MatchFeed {
 
   /** Honest footer: last check time comes from real lastFetchedAt values. */
   protected readonly footer = computed(() => {
+    if (!this.watchlist.loaded()) return '';
     const checked = this.watchlist
       .companies()
       .map((c) => c.lastFetchedAt)
@@ -287,6 +299,27 @@ export class MatchFeed {
         });
       }
     });
+  }
+
+  /**
+   * An empty feed has three explanations (no boards, no keywords, no hits) and
+   * picking one needs the watchlist and the profile. Hold the skeleton until both
+   * have answered rather than flash the wrong one.
+   */
+  protected readonly waitingForEmptyReason = computed(
+    () =>
+      this.feed.loaded() &&
+      this.feed.matches().length === 0 &&
+      ((this.watchlist.loading() && !this.watchlist.loaded()) ||
+        (this.profile.loading() && !this.profile.known())),
+  );
+
+  /** The requests fail together when the server is down, so retry them together. */
+  protected retry(): void {
+    this.feed.reload();
+    if (this.watchlist.error()) this.watchlist.load({ force: true });
+    if (this.profile.error()) this.profile.load({ force: true });
+    this.catalog.load();
   }
 
   protected toggleAll(): void {

@@ -537,6 +537,8 @@ behaviour described in the rest of this section are unchanged, except for these 
   (initials, name, email). The **feed search moved from the feed toolbar into the top bar,
   on Dashboard and Matches only** (`<app-action-bar [search]="true">`). It is bound to the
   same `FeedStore.query()`/`setQuery()`. The page title renders as a `.page-head` below the bar.
+  At 900px and below, theme and "add" move into the shell's fixed `.mobile-bar` and the
+  account is only in the slide-in menu, so `.action-bar` holds just the search box.
 - **Card primary action:** "View details" is the card's violet primary button. It is the same
   element and handler (`.act.details`).
 - **Login and register:** both sit in a landing hero (`shared/ui/auth-hero.ts`) with the

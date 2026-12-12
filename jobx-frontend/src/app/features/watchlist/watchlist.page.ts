@@ -12,6 +12,7 @@ import { ActionBar } from '../../shared/layout/action-bar';
 import { CompanyLogo } from '../../shared/ui/company-logo';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { Icon } from '../../shared/ui/icon';
+import { SkeletonLines } from '../../shared/ui/skeleton-lines';
 
 /**
  * Watchlist management — the full version of the rail's health panel.
@@ -23,7 +24,7 @@ import { Icon } from '../../shared/ui/icon';
 @Component({
   selector: 'app-watchlist-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActionBar, CompanyLogo, EmptyState, Icon],
+  imports: [ActionBar, CompanyLogo, EmptyState, Icon, SkeletonLines],
   template: `
     <main class="main">
       <app-action-bar
@@ -37,6 +38,11 @@ import { Icon } from '../../shared/ui/icon';
             Try again
           </button>
         </app-empty-state>
+      } @else if (!store.loaded()) {
+        <section class="page-section">
+          <h2>Watched boards</h2>
+          <app-skeleton-lines label="Loading your watchlist" [rows]="6" />
+        </section>
       } @else if (store.isEmpty()) {
         <app-empty-state
           icon="star"
@@ -194,8 +200,8 @@ import { Icon } from '../../shared/ui/icon';
           <app-icon name="info" size="sm" />
           <div>
             A board marked <b>Refresh issue</b> means the last attempt failed — Jobx keeps retrying
-            on the normal cycle. Boards on platforms Jobx can't read yet (Rippling or BambooHR, for
-            now) are marked <b>unsupported</b> instead of pretending to watch them.
+            on the normal cycle. A board on a platform Jobx can't read is marked <b>unsupported</b>
+            instead of pretending to watch it.
           </div>
         </div>
       }

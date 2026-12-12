@@ -15,7 +15,7 @@ import { Icon } from '../ui/icon';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, RouterLink, RouterLinkActive],
   template: `
-    <aside class="sidebar" [class.open]="mobileOpen()">
+    <aside id="app-nav" class="sidebar" aria-label="Main" [class.open]="mobileOpen()">
       <div class="brand">
         <span class="brand-mark">j</span><span>Job<span class="x">X</span></span>
       </div>
@@ -24,6 +24,8 @@ import { Icon } from '../ui/icon';
         <a
           class="nav-item"
           routerLink="/dashboard"
+          [attr.aria-label]="collapsed() ? 'Dashboard' : null"
+          [attr.title]="collapsed() ? 'Dashboard' : null"
           routerLinkActive="active"
           (click)="navigated.emit()"
         >
@@ -33,6 +35,8 @@ import { Icon } from '../ui/icon';
         <a
           class="nav-item"
           routerLink="/matches"
+          [attr.aria-label]="collapsed() ? matchesLabel() : null"
+          [attr.title]="collapsed() ? 'Matches' : null"
           routerLinkActive="active"
           (click)="navigated.emit()"
         >
@@ -45,6 +49,8 @@ import { Icon } from '../ui/icon';
         <a
           class="nav-item"
           routerLink="/watchlist"
+          [attr.aria-label]="collapsed() ? 'Watchlist' : null"
+          [attr.title]="collapsed() ? 'Watchlist' : null"
           routerLinkActive="active"
           (click)="navigated.emit()"
         >
@@ -54,6 +60,8 @@ import { Icon } from '../ui/icon';
         <a
           class="nav-item"
           routerLink="/profile"
+          [attr.aria-label]="collapsed() ? 'Profile' : null"
+          [attr.title]="collapsed() ? 'Profile' : null"
           routerLinkActive="active"
           (click)="navigated.emit()"
         >
@@ -72,7 +80,13 @@ import { Icon } from '../ui/icon';
           </button>
         </div>
 
-        <button class="collapse-btn" type="button" (click)="toggleCollapse.emit()">
+        <button
+          class="collapse-btn"
+          type="button"
+          [attr.aria-label]="collapsed() ? 'Expand sidebar' : 'Collapse sidebar'"
+          [attr.title]="collapsed() ? 'Expand sidebar' : null"
+          (click)="toggleCollapse.emit()"
+        >
           <app-icon name="chevron-left" />
           <span>{{ collapsed() ? 'Expand' : 'Collapse' }}</span>
         </button>
@@ -112,7 +126,13 @@ export class Sidebar {
   readonly navigated = output<void>();
 
   protected readonly newCount = computed(() => this.feed.statusCounts().NEW);
+  protected readonly matchesLabel = computed(() =>
+    this.newCount() > 0 ? `Matches, ${this.newCount()} new` : 'Matches',
+  );
   protected readonly boardsLabel = computed(() => {
+    if (!this.watchlist.loaded()) {
+      return this.watchlist.error() ? "Couldn't load your boards" : 'Loading your boards…';
+    }
     const count = this.watchlist.companies().length;
     if (count === 0) return 'No boards watched yet';
     return `Watching ${count} board${count > 1 ? 's' : ''}`;
