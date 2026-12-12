@@ -1368,6 +1368,8 @@
     background: var(--scrim);
     backdrop-filter: blur(6px);
     display: none;
+    /* An automatic column grows to the card's 440px and runs off phones. */
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     color: var(--text);
     &[open] {
