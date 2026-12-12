@@ -9,7 +9,9 @@ import { FeedStore } from '../../features/dashboard/feed.store';
 import { AddCompanyModal } from '../overlays/add-company-modal';
 import { ChooseCompaniesModal } from '../overlays/choose-companies-modal';
 import { FilterProfileModal } from '../overlays/filter-profile-modal';
+import { OverlayShell } from '../overlays/overlay-shell';
 import { Icon } from '../ui/icon';
+import { SkeletonLines } from '../ui/skeleton-lines';
 import { ActionBar } from './action-bar';
 import { Sidebar } from './sidebar';
 
@@ -27,7 +29,16 @@ import { Sidebar } from './sidebar';
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AddCompanyModal, ChooseCompaniesModal, FilterProfileModal, Icon, RouterOutlet, Sidebar],
+  imports: [
+    AddCompanyModal,
+    ChooseCompaniesModal,
+    FilterProfileModal,
+    Icon,
+    OverlayShell,
+    RouterOutlet,
+    Sidebar,
+    SkeletonLines,
+  ],
   template: `
     <div class="app" [class.nav-collapsed]="ui.navCollapsed()">
       <app-sidebar
@@ -58,14 +69,54 @@ import { Sidebar } from './sidebar';
 
     @if (ui.addCompanyOpen()) {
       <!-- Beta: the curated list. The open add-company flow stays, behind the flag. -->
-      @if (catalog.curated()) {
+      @if (catalog.showCurated()) {
         <app-choose-companies-modal (closed)="ui.closeAddCompany()" />
       } @else {
         <app-add-company-modal (closed)="ui.closeAddCompany()" />
       }
     }
     @if (ui.preferencesOpen()) {
-      <app-filter-profile-modal (closed)="ui.closePreferences()" />
+      @if (profile.known()) {
+        <app-filter-profile-modal (closed)="ui.closePreferences()" />
+      } @else {
+        <!-- Never open the form on an unknown profile: saving it would replace
+             the user's real keywords with blanks. -->
+        <app-overlay label="Search preferences" (closed)="ui.closePreferences()">
+          <div class="modal-head">
+            <h3>Search preferences</h3>
+            <button
+              class="x-btn"
+              type="button"
+              aria-label="Close"
+              (click)="ui.closePreferences()"
+            >
+              <app-icon name="x" />
+            </button>
+          </div>
+          <div class="modal-body">
+            @if (profile.loading()) {
+              <app-skeleton-lines label="Loading your preferences" [rows]="4" />
+            } @else {
+              <p class="panel-empty" role="alert">
+                Couldn't load your preferences, so they can't be edited right now.
+              </p>
+            }
+          </div>
+          <div class="modal-foot">
+            <button class="btn btn-ghost" type="button" (click)="ui.closePreferences()">
+              Close
+            </button>
+            <button
+              class="btn btn-primary"
+              type="button"
+              [disabled]="profile.loading()"
+              (click)="profile.load({ force: true })"
+            >
+              Try again
+            </button>
+          </div>
+        </app-overlay>
+      }
     }
   `,
 })
@@ -75,7 +126,7 @@ export class AppShell {
   private readonly router = inject(Router);
   private readonly feed = inject(FeedStore);
   private readonly watchlist = inject(WatchlistStore);
-  private readonly profile = inject(FilterProfileStore);
+  protected readonly profile = inject(FilterProfileStore);
   protected readonly catalog = inject(CatalogStore);
 
   constructor() {

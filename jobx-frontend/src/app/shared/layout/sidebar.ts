@@ -113,6 +113,9 @@ export class Sidebar {
 
   protected readonly newCount = computed(() => this.feed.statusCounts().NEW);
   protected readonly boardsLabel = computed(() => {
+    if (!this.watchlist.loaded()) {
+      return this.watchlist.error() ? "Couldn't load your boards" : 'Loading your boards…';
+    }
     const count = this.watchlist.companies().length;
     if (count === 0) return 'No boards watched yet';
     return `Watching ${count} board${count > 1 ? 's' : ''}`;

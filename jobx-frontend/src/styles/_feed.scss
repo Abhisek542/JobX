@@ -740,6 +740,30 @@ select.sort:hover {
   background: linear-gradient(90deg, transparent, var(--panel-2), transparent);
   animation: shimmer 1.3s infinite;
 }
+/* Placeholder lines inside a panel (shared/ui/skeleton-lines.ts). */
+.skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 8px 12px;
+}
+.skel-line {
+  position: relative;
+  overflow: hidden;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--panel-3);
+}
+.skel-line:nth-child(odd) {
+  width: 72%;
+}
+.skel-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--panel), transparent);
+  animation: shimmer 1.3s infinite;
+}
 @keyframes shimmer {
   from {
     transform: translateX(-100%);
