@@ -206,6 +206,6 @@ backup. Comment only, no behavior change.
 ## 6. Done when
 
 - [x] Phase A: account created, job created **disabled**, notifications set (failure after 2, recovery, auto-disable).
-- [ ] C1 (+ C2, C3, C4) merged with the real backend URL. (Written on `task/api-url-swap`; `vars.API_URL` set.)
-- [ ] Phase B: job points at the real `/actuator/health`, test run is 200 `UP`, job enabled, GitHub Keep-alive re-enabled.
+- [x] C1 (+ C2, C3, C4) merged with the real backend URL (PR #58).
+- [x] Phase B: job points at the real `/actuator/health`, test run 200 `UP`, job enabled, GitHub Keep-alive re-enabled and green (2026-12-06).
 - [ ] Phase C: a day of green history, no spin-downs, fetch cycles every ~30 min.
