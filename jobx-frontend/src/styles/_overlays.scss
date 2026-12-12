@@ -195,6 +195,16 @@
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 12px;
 }
+@media (max-width: 700px) {
+  .kv {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .kv b {
+    text-align: left;
+  }
+}
 
 .score-bar {
   height: 8px;
@@ -275,11 +285,18 @@
   bottom: 26px;
   z-index: 90;
   transform: translateX(-50%);
+  /* left: 50% alone caps the automatic width at half the screen. */
+  width: max-content;
+  max-width: calc(100vw - 32px);
   display: flex;
   flex-direction: column;
   gap: 9px;
   align-items: center;
   pointer-events: none;
+}
+/* Clear of the drawer's Mark applied / Open posting buttons. */
+body:has(.drawer) .toasts {
+  bottom: calc(88px + env(safe-area-inset-bottom));
 }
 .toast {
   display: flex;
@@ -306,6 +323,14 @@
     opacity: 1;
     transform: none;
   }
+}
+/* An undo toast names the role, and titles run long. Errors are never cut. */
+.toast:has(.undo) > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
 }
 .toast .undo {
   border: 0;
@@ -675,6 +700,11 @@
 .cc-request-row {
   display: flex;
   gap: 8px;
+}
+/* .btn-outline is full-width by default, which squeezed the input to nothing. */
+.cc-request-row .btn {
+  width: auto;
+  flex: none;
 }
 .cc-request-row input {
   flex: 1;

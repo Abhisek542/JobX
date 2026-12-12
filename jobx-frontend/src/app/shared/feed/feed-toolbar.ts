@@ -39,7 +39,7 @@ const PILLS: Pill[] = [
               (click)="statusChange.emit(pill.key)"
             >
               {{ pill.label }}
-              <span class="n">{{ counts()[pill.key] }}</span>
+              <span class="n">{{ countsKnown() ? counts()[pill.key] : '–' }}</span>
             </button>
           }
         </div>
@@ -114,6 +114,8 @@ export class FeedToolbar {
   readonly groupOrder = input<GroupOrder>('score');
   /** Counts describe the whole feed, never the current page (uiux_plan.md §4). */
   readonly counts = input.required<Record<StatusFilter, number>>();
+  /** False until the feed has loaded: a 0 then would be a guess, so show a dash. */
+  readonly countsKnown = input(true);
 
   readonly statusChange = output<StatusFilter>();
   readonly sortChange = output<SortMode>();

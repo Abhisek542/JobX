@@ -24,7 +24,9 @@
   background: var(--chrome);
   border-right: 1px solid var(--line);
   padding: 24px 14px 16px;
-  overflow: hidden;
+  /* Scrolls on short screens (phone landscape), so Sign out stays reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .brand {
   display: flex;
@@ -106,6 +108,7 @@
 
 .side-foot {
   margin-top: auto;
+  padding-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -220,13 +223,16 @@
 .app.nav-collapsed .nav-item span,
 .app.nav-collapsed .nav-item .count,
 .app.nav-collapsed .account-id,
-.app.nav-collapsed .account svg,
 .app.nav-collapsed .upsell,
 .app.nav-collapsed .collapse-btn span {
   display: none;
 }
 .app.nav-collapsed .account {
+  flex-direction: column;
   justify-content: center;
+}
+.app.nav-collapsed .account .x-btn {
+  margin-left: 0;
 }
 .app.nav-collapsed .collapse-btn {
   justify-content: center;
@@ -281,9 +287,19 @@ app-match-card {
   align-items: center;
   gap: 12px;
   margin-bottom: 22px;
+  /* The bar's room depends on the rail and the collapsed sidebar, not just the
+     window, so what it shows is decided by its own width. */
+  container: topbar / inline-size;
 }
 .action-bar .spacer {
   flex: 1;
+}
+/* With a search box, the box takes the free space; a spacer would halve it. */
+.top-search + .spacer {
+  display: none;
+}
+.top-search ~ .btn-icon {
+  margin-left: auto;
 }
 .top-search {
   position: relative;
@@ -309,6 +325,9 @@ app-match-card {
   font-size: 14px;
   outline: none;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.top-search input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 .top-search input::placeholder {
   color: var(--faint);
@@ -349,6 +368,20 @@ app-match-card {
   display: block;
   font-size: 11.5px;
   color: var(--faint);
+}
+.top-me .who {
+  max-width: 200px;
+}
+.top-me .nm,
+.top-me .em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Search matters more than repeating the account the sidebar already shows. */
+@container topbar (max-width: 900px) {
+  .top-me .who {
+    display: none;
+  }
 }
 
 .page-head {
@@ -444,20 +477,20 @@ app-match-card {
 @media (max-width: 1280px) {
   .app {
     grid-template-columns: var(--nav-w, 248px) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
-  .rail {
-    grid-column: 1 / -1;
-    width: auto;
-    padding: 0 30px 56px;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    align-items: start;
+  /* The rail drops under <main> (see _rail.scss); the sidebar stays beside both. */
+  .sidebar {
+    grid-row: 1 / span 2;
   }
 }
 
 @media (max-width: 900px) {
   .app {
-    grid-template-columns: 1fr;
+    --mobile-bar-h: calc(55px + max(10px, env(safe-area-inset-top)));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: start;
   }
   .sidebar {
     position: fixed;
@@ -465,14 +498,16 @@ app-match-card {
     left: 0;
     top: env(safe-area-inset-top);
     height: calc(100vh - env(safe-area-inset-top));
+    height: calc(100dvh - env(safe-area-inset-top));
     width: 264px;
     transform: translateX(-100%);
     transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
-    box-shadow: var(--sh-pop);
     background: var(--panel);
   }
   .sidebar.open {
     transform: none;
+    /* Only while open: off-canvas, the shadow still bleeds onto the page edge. */
+    box-shadow: var(--sh-pop);
   }
   .nav-scrim.open {
     display: block;
@@ -488,6 +523,7 @@ app-match-card {
     position: sticky;
     top: 0;
     z-index: 50;
+    height: var(--mobile-bar-h);
     padding: max(10px, env(safe-area-inset-top)) 18px 10px;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
@@ -498,9 +534,6 @@ app-match-card {
   }
   .main {
     padding: 20px 18px 48px;
-  }
-  .rail {
-    padding: 0 18px 48px;
   }
   .top-me .who,
   .action-bar .add-label {
@@ -514,12 +547,6 @@ app-match-card {
 @media (max-width: 700px) {
   .main {
     padding: 16px 14px max(40px, env(safe-area-inset-bottom));
-  }
-
-  .rail {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    padding: 0 14px max(40px, env(safe-area-inset-bottom));
   }
 
   .action-bar {
@@ -579,16 +606,6 @@ app-match-card {
   .pcard-head {
     gap: 12px;
   }
-
-  .kv {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .kv b {
-    text-align: left;
-  }
 }
 
 @media (max-width: 420px) {
@@ -598,11 +615,6 @@ app-match-card {
   }
 
   .main {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-
-  .rail {
     padding-left: 12px;
     padding-right: 12px;
   }

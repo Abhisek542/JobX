@@ -44,6 +44,15 @@ export class FilterProfileStore {
    */
   readonly needsOnboarding = computed(() => this.loadedSignal() && this.missingSignal());
 
+  /**
+   * The server has told us what the profile is, including "there isn't one".
+   * False while the first load is in flight and after it failed. `loaded` can't
+   * answer this: it is also true after a failure. Nothing may show or edit the
+   * rules until this is true, because PUT replaces the whole profile and a form
+   * opened on an unknown one would save blanks over the real keywords.
+   */
+  readonly known = computed(() => this.profileSignal() !== null || this.missingSignal());
+
   readonly keywords = computed(() => this.profileSignal()?.keywords ?? []);
   readonly excludeWords = computed(() => this.profileSignal()?.excludeWords ?? []);
 
