@@ -1351,9 +1351,9 @@ behaviour described in the rest of this section are unchanged, except for these 
   same `FeedStore.query()`/`setQuery()`. The page title renders as a `.page-head` below the bar.
 - **Card primary action:** "View details" is the card's violet primary button. It is the same
   element and handler (`.act.details`).
-- **Login and register:** both sit in a landing hero (`shared/ui/auth-hero.ts`) with the
-  email + password form as one bar. They use the same form logic, validation and banners.
-  The hero stats are product facts only.
+- **Login and register:** one card, `features/landing/auth-modal.ts`, opened on the matching
+  tab. It is also the landing page's dialog. The old hero (`auth-hero.ts`) was removed
+  2026-12-12.
 - **Default theme:** still follows the OS until the user toggles (user decision). Both
   themes are violet.
 

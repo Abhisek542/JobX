@@ -7,6 +7,7 @@ import { absoluteTime } from '../../core/util/time';
 import { ActionBar } from '../../shared/layout/action-bar';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { Icon } from '../../shared/ui/icon';
+import { SkeletonLines } from '../../shared/ui/skeleton-lines';
 
 /**
  * Profile = account identity + the filter profile, stated as the rules they
@@ -19,10 +20,10 @@ import { Icon } from '../../shared/ui/icon';
 @Component({
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActionBar, EmptyState, Icon],
+  imports: [ActionBar, EmptyState, Icon, SkeletonLines],
   template: `
     <main class="main">
-      <app-action-bar title="Profile" subtitle="Your account, and the rules Jobx matches with." />
+      <app-action-bar title="Profile" subtitle="Your account, and the rules JobX matches with." />
 
       <div class="profile-grid">
         <div class="profile-col">
@@ -34,16 +35,15 @@ import { Icon } from '../../shared/ui/icon';
                 <div class="em">{{ auth.email() }}</div>
               </div>
             </div>
-            <p class="lede">Signed in with a 7-day token. Signing out clears it from this device.</p>
+            <p class="lede">You stay signed in on this device for up to 7 days, or until you sign out.</p>
             <div class="kv"><span>Email</span><b>{{ auth.email() }}</b></div>
             <div class="kv">
               <span>Display name</span><b>{{ auth.name() }} · derived from your email</b>
             </div>
-            <div class="kv"><span>User ID</span><b class="mono">{{ auth.userId() }}</b></div>
           </section>
 
           <section class="page-section">
-            <h2>What Jobx is watching</h2>
+            <h2>What JobX is watching</h2>
             <p class="lede">{{ boardsLine() }}</p>
             <div class="kw-list">
               @for (company of watchlist.ordered(); track company.id) {
@@ -57,15 +57,34 @@ import { Icon } from '../../shared/ui/icon';
           <section class="page-section">
             <h2>Search preferences</h2>
             <p class="lede">
-              These three rules are the entire matching engine. Keyword hits in the title count double;
-              experience only moves the score.
+              These rules are the entire matching engine. A keyword in the title is worth more than one
+              in the description, and experience only moves the score.
             </p>
 
-            @if (profile.needsOnboarding()) {
+            @if (!profile.known()) {
+              @if (profile.error(); as error) {
+                <app-empty-state
+                  icon="alert"
+                  tone="bad"
+                  heading="Couldn't load your preferences"
+                  [body]="error.detail"
+                >
+                  <button
+                    class="btn btn-primary"
+                    type="button"
+                    (click)="profile.load({ force: true })"
+                  >
+                    Try again
+                  </button>
+                </app-empty-state>
+              } @else {
+                <app-skeleton-lines label="Loading your preferences" [rows]="5" />
+              }
+            } @else if (profile.needsOnboarding()) {
               <app-empty-state
                 icon="sliders"
                 heading="No keywords set yet"
-                body="Jobx can't score anything until you give it at least one keyword. Matching is OR-based, so one is enough to start."
+                body="JobX can't score anything until you give it at least one keyword. One is enough to start."
               >
                 <button class="btn btn-primary" type="button" (click)="ui.openPreferences()">
                   Set your keywords
@@ -83,7 +102,7 @@ import { Icon } from '../../shared/ui/icon';
               </div>
 
               <div class="kv" style="border-top:0">
-                <span>Exclude words · drop the role entirely</span>
+                <span>Exclude words · drops on a title hit, −20 in the description</span>
                 <b>{{ profile.excludeWords().length }}</b>
               </div>
               <div class="kw-list" style="margin:10px 0 16px">
@@ -111,8 +130,8 @@ import { Icon } from '../../shared/ui/icon';
           <div class="note">
             <app-icon name="info" size="sm" />
             <div>
-              Jobx never applies on your behalf and never invents a skill you don't have. Scores come
-              from keyword overlap and experience distance only — nothing hidden, no model in the loop.
+              JobX never applies on your behalf and never invents a skill you don't have. Scores come
+              only from the rules above — nothing hidden, no model in the loop.
             </div>
           </div>
         </div>
@@ -129,8 +148,11 @@ export class ProfilePage {
   protected readonly updatedAt = computed(() => absoluteTime(this.profile.profile()?.updatedAt));
 
   protected readonly boardsLine = computed(() => {
+    if (!this.watchlist.loaded()) {
+      return this.watchlist.error() ? "Couldn't load your boards." : 'Loading your boards…';
+    }
     const count = this.watchlist.companies().length;
-    if (count === 0) return "No boards yet — Jobx only sees companies you've added.";
+    if (count === 0) return "No boards yet — JobX only sees companies you've added.";
     return `${count} board${count > 1 ? 's' : ''} on your watchlist · ${
       this.watchlist.health().healthy
     } checking fine.`;

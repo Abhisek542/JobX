@@ -329,7 +329,7 @@ export interface UnsupportedBoardReportRequest {
 
 /** Explains where a candidate came from, in the user's terms rather than ours. */
 export const SOURCE_LABEL: Record<ResolveSource, string> = {
-  CATALOG: 'Already tracked by Jobx',
+  CATALOG: 'Already tracked by JobX',
   URL: 'From the link you pasted',
   SNIFF: 'Found on their careers page',
   PROBE: 'Matched to their job board',

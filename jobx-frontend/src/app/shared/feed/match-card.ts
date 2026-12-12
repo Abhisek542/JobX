@@ -54,13 +54,11 @@ const STATUS_TAG: Record<MatchStatus, { cls: string; text: string } | null> = {
           </button>
           <div class="meta row-meta">
             <span>{{ match().companyName }}</span>
-            <span class="dot"></span>
             <span>{{ scorePct() }}% match</span>
             @if (expired()) {
               <!-- The row has no space for the closing date the full card
                    shows; the fact that the posting is gone is the part that
                    changes what the user can do about it. -->
-              <span class="dot"></span>
               <span class="expired">No longer listed</span>
             }
           </div>
@@ -103,25 +101,20 @@ const STATUS_TAG: Record<MatchStatus, { cls: string; text: string } | null> = {
 
             <div class="meta">
               <span>{{ match().companyName }}</span>
-              @if (labels(); as l) {
-                <span class="dot"></span>
-                <span>{{ l }}</span>
+              @for (label of labels(); track $index) {
+                <span>{{ label }}</span>
               }
               @if (match().location; as loc) {
-                <span class="dot"></span>
                 <span>{{ loc }}</span>
               } @else if (!expired()) {
                 <!-- Kept by the India-only filter because the board gave no
                      place it could read (backend IndiaLocationFilter UNKNOWN). -->
-                <span class="dot"></span>
                 <span title="The board doesn't say where this role is">Location not listed</span>
               }
-              <span class="dot"></span>
               <span>Found {{ found() }}</span>
               @if (match().stale && !expired()) {
                 <!-- A saved/applied row the profile moved on from keeps its old
                      score (audit §5); say it's a snapshot, don't pass it off as current. -->
-                <span class="dot"></span>
                 <span
                   style="color:var(--warn)"
                   title="Scored before your preferences or this posting last changed"
@@ -129,11 +122,10 @@ const STATUS_TAG: Record<MatchStatus, { cls: string; text: string } | null> = {
                 >
               }
               @if (expired(); as gone) {
-                <!-- Jobx stopped tracking this posting after six days. It is kept
+                <!-- JobX stopped tracking this posting after six days. It is kept
                      only because you saved or applied to it, and the apply link
                      very likely 404s now — say so rather than letting a dead
                      listing sit in the feed looking live (uiux_plan.md §7). -->
-                <span class="dot"></span>
                 <span class="expired">No longer listed · closed {{ gone }}</span>
               }
             </div>
@@ -181,7 +173,7 @@ export class MatchCard {
   protected readonly isDismissed = computed(() => this.match().status === 'DISMISSED');
   protected readonly scoreBand = computed(() => band(this.match().score));
   /** "Engineering · Full-time" — straight from the ATS posting, null when absent. */
-  protected readonly labels = computed(() => jobLabels(this.match()));
+  protected readonly labels = computed(() => jobLabels(this.match())?.split(' · ') ?? []);
   /**
    * A dismissed card keeps every pixel legible but drops the band colour: a
    * green "Strong match" ring on a role you've rejected is a claim the card is

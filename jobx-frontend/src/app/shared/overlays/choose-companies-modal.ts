@@ -87,11 +87,14 @@ import { OverlayShell } from './overlay-shell';
                   <app-company-logo [companyName]="company.companyName" [size]="34" />
                   <span class="cc-text">
                     <span class="cc-name">{{ company.companyName }}</span>
-                    <span class="cc-meta">{{ platformLabel(company) }}</span>
+                    <span class="cc-sub">
+                      <span class="cc-meta">{{ platformLabel(company) }}</span>
+                      @if (watching) {
+                        <span class="cc-tag">Watching</span>
+                      }
+                    </span>
                   </span>
-                  @if (watching) {
-                    <span class="cc-tag">Watching</span>
-                  } @else if (picked) {
+                  @if (picked && !watching) {
                     <span class="cc-check"><app-icon name="check" size="xs" /></span>
                   }
                 </button>

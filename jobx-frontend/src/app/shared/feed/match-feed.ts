@@ -57,6 +57,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       [grouped]="feed.grouped()"
       [groupOrder]="feed.groupOrder()"
       [counts]="feed.statusCounts()"
+      [countsKnown]="feed.loaded()"
       (statusChange)="feed.setStatusFilter($event)"
       (sortChange)="feed.setSort($event)"
       (groupedChange)="feed.setGrouped($event)"
@@ -75,7 +76,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       }
     </div>
 
-    @if (feed.loading() && !feed.loaded()) {
+    @if ((feed.loading() && !feed.loaded()) || waitingForEmptyReason()) {
       <div aria-busy="true" aria-label="Loading matches">
         @for (i of skeletons; track i) {
           <div class="skeleton"></div>
@@ -88,7 +89,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
         heading="Couldn't load your matches"
         [body]="error.detail"
       >
-        <button class="btn btn-primary" type="button" (click)="feed.reload()">Try again</button>
+        <button class="btn btn-primary" type="button" (click)="retry()">Try again</button>
       </app-empty-state>
     } @else if (feed.grouped() && feed.groups().length) {
       <!--
@@ -157,7 +158,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       <app-empty-state
         icon="star"
         heading="Add your first company"
-        body="Jobx only reads boards you're watching, and keeps the roles located in India. Add a company and Jobx checks its careers page every 30 minutes — you see new roles before they reach the aggregators."
+        body="JobX only reads boards you're watching, and keeps the roles located in India. Add a company and JobX checks its careers page every 30 minutes — you see new roles before they reach the aggregators."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openAddCompany()">
           {{ catalog.addLabel() }}
@@ -167,16 +168,26 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       <app-empty-state
         icon="sliders"
         heading="Set your keywords"
-        body="Nothing can be scored until Jobx knows what you're looking for. Jobx tracks roles in India; matching is OR-based — one keyword is enough to start, and extra keywords only add reach."
+        body="Nothing can be scored until JobX knows what you're looking for. JobX tracks roles in India; one keyword is enough to start, and extra keywords only add reach."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openPreferences()">
           Set your keywords
         </button>
       </app-empty-state>
+    } @else if (!watchlist.loaded() || !profile.known()) {
+      <!-- No roles, and the request that would explain why failed. -->
+      <app-empty-state
+        icon="alert"
+        tone="bad"
+        heading="No matches to show"
+        body="JobX couldn't load your watchlist or preferences, so it can't say why. Try again in a minute."
+      >
+        <button class="btn btn-primary" type="button" (click)="retry()">Try again</button>
+      </app-empty-state>
     } @else {
       <app-empty-state
         [heading]="EMPTY_TITLE[feed.status()]"
-        body="Jobx checks every watched board on a 30-minute cycle. New roles land here as soon as they appear — and a role only appears if it clears your exclude words and hits at least one keyword."
+        body="JobX checks every watched board on a 30-minute cycle. New roles land here as soon as they appear — and a role only appears if it clears your exclude words and hits at least one keyword."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openPreferences()">
           Widen your keywords
@@ -237,6 +248,7 @@ export class MatchFeed {
 
   /** Honest footer: last check time comes from real lastFetchedAt values. */
   protected readonly footer = computed(() => {
+    if (!this.watchlist.loaded()) return '';
     const checked = this.watchlist
       .companies()
       .map((c) => c.lastFetchedAt)
@@ -244,7 +256,7 @@ export class MatchFeed {
       .sort()
       .at(-1);
     if (!checked) return 'No board has been checked yet.';
-    return `Boards last checked ${relTime(checked)} · Jobx re-checks every 30 minutes`;
+    return `Boards last checked ${relTime(checked)} · JobX re-checks every 30 minutes`;
   });
 
   protected readonly filteredEmptyTitle = computed(() =>
@@ -255,7 +267,7 @@ export class MatchFeed {
 
   protected readonly filteredEmptyBody = computed(() =>
     this.feed.isSearching()
-      ? 'Search looks at job title, company and matched keywords only — the API returns nothing else to search.'
+      ? 'Search looks at job title, company and matched keywords only.'
       : 'Nothing in this view right now. Clear the filters to see the rest of your feed.',
   );
 
@@ -289,6 +301,27 @@ export class MatchFeed {
     });
   }
 
+  /**
+   * An empty feed has three explanations (no boards, no keywords, no hits) and
+   * picking one needs the watchlist and the profile. Hold the skeleton until both
+   * have answered rather than flash the wrong one.
+   */
+  protected readonly waitingForEmptyReason = computed(
+    () =>
+      this.feed.loaded() &&
+      this.feed.matches().length === 0 &&
+      ((this.watchlist.loading() && !this.watchlist.loaded()) ||
+        (this.profile.loading() && !this.profile.known())),
+  );
+
+  /** The requests fail together when the server is down, so retry them together. */
+  protected retry(): void {
+    this.feed.reload();
+    if (this.watchlist.error()) this.watchlist.load({ force: true });
+    if (this.profile.error()) this.profile.load({ force: true });
+    this.catalog.load();
+  }
+
   protected toggleAll(): void {
     if (this.allCollapsed()) this.feed.expandAll();
     else this.feed.collapseAll();
@@ -303,6 +336,6 @@ export class MatchFeed {
   }
 
   protected onOpenPosting(): void {
-    this.toasts.show('Opening the company posting — Jobx never applies for you');
+    this.toasts.show('Opening the company posting — JobX never applies for you');
   }
 }

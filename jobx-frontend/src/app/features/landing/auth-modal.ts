@@ -16,15 +16,15 @@ import { READABLE_BOARDS } from './landing-data';
 
 export type AuthMode = 'login' | 'register';
 
-/** Mirrors RegisterRequest's @Size(min = 8), same as RegisterPage. */
+/** Mirrors RegisterRequest's @Size(min = 8, max = 72); 72 is bcrypt's limit. */
 const MIN_PASSWORD = 8;
+const MAX_PASSWORD = 72;
 
 /**
- * The landing page's sign-in / create-account dialog. A native <dialog> opened
- * with showModal(), so focus trapping, Esc and the inert background come from
- * the browser. Submits through AuthStore exactly like LoginPage / RegisterPage
- * (same validation, same error wording) and lands on /dashboard, where a new
- * account meets the onboarding state.
+ * The one sign-in / create-account card: a dialog over the landing page, and the
+ * whole of /login and /register (`pageMode`). A native <dialog> opened with
+ * showModal(), so focus trapping, Esc and the inert background come from the
+ * browser. Lands on /dashboard, where a new account meets the onboarding state.
  */
 @Component({
   selector: 'app-lp-auth-modal',
@@ -34,8 +34,10 @@ const MIN_PASSWORD = 8;
     <dialog
       #dialog
       class="lp-modal"
+      [class.page]="pageMode()"
       aria-labelledby="lpModalTitle"
       (click)="onBackdrop($event)"
+      (cancel)="onEscape($event)"
       (close)="onClosed()"
     >
       <div class="lp-card">
@@ -114,7 +116,8 @@ const MIN_PASSWORD = 8;
                 id="lpPass"
                 [type]="showPassword() ? 'text' : 'password'"
                 [attr.autocomplete]="mode() === 'login' ? 'current-password' : 'new-password'"
-                [placeholder]="mode() === 'login' ? 'Your password' : 'At least 8 characters'"
+                [placeholder]="mode() === 'login' ? 'Your password' : '8+ characters'"
+                [attr.maxlength]="mode() === 'register' ? maxPassword : null"
                 [attr.aria-invalid]="!!fieldError('password')"
                 [value]="password()"
                 (input)="password.set($any($event.target).value); clearField('password')"
@@ -192,12 +195,15 @@ export class AuthModal {
 
   /** Route mode opens this dialog as a standalone page instead of a modal trigger. */
   readonly pageMode = input(false);
+  /** Which tab a standalone page opens on. */
+  readonly initialMode = input<AuthMode>('login');
   readonly nextUrl = input<string | null>(null);
 
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('email');
 
   protected readonly boards = READABLE_BOARDS;
+  protected readonly maxPassword = MAX_PASSWORD;
   protected readonly mode = signal<AuthMode>('login');
   protected readonly emailValue = signal('');
   protected readonly password = signal('');
@@ -207,7 +213,7 @@ export class AuthModal {
   private readonly fieldErrors = signal<Record<string, string>>({});
 
   ngAfterViewInit(): void {
-    if (this.pageMode()) this.open('login');
+    if (this.pageMode()) this.open(this.initialMode());
   }
 
   open(mode: AuthMode): void {
@@ -238,9 +244,16 @@ export class AuthModal {
     this.fieldErrors.set(rest);
   }
 
+  /** As a page there is nothing behind the card: leave properly, not to a blank screen. */
+  protected onEscape(event: Event): void {
+    if (!this.pageMode()) return;
+    event.preventDefault();
+    this.close();
+  }
+
   /** A click on the <dialog> element itself (not the card) is a click on the backdrop. */
   protected onBackdrop(event: MouseEvent): void {
-    if (event.target === this.dialog().nativeElement) this.close();
+    if (!this.pageMode() && event.target === this.dialog().nativeElement) this.close();
   }
 
   protected onClosed(): void {

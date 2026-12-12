@@ -9,6 +9,9 @@
    ========================================================================== */
 
 :root {
+  /* native controls and scrollbars follow the app's theme, not the system's */
+  color-scheme: light;
+
   /* surfaces */
   --bg: #f5f4fb;
   --bg-glow: #e9e1ff;
@@ -30,7 +33,8 @@
   --text: #16132b;
   --text-2: #3b3757;
   --muted: #5f5b7a;
-  --faint: #938fab;
+  /* every text colour below clears 4.5:1 on the panels and washes it sits on */
+  --faint: #666280;
 
   /* brand + status */
   --brand: #6d28d9;
@@ -42,15 +46,15 @@
   --wordmark-grad: linear-gradient(90deg, #a78bfa, #8b5cf6 55%, #7c3aed);
   --on-brand: #ffffff;
 
-  --info: #2563eb;
+  --info: #1d55d6;
   --info-wash: #e3ecff;
-  --good: #0f9f6e;
+  --good: #0b7a55;
   --good-wash: #dcf7ec;
-  --lime: #4d8f0a;
+  --lime: #3f7708;
   --lime-wash: #ecf7e0;
-  --warn: #c2800a;
+  --warn: #8a5a00;
   --warn-wash: #fdf1d6;
-  --bad: #e11d48;
+  --bad: #be123c;
   --bad-wash: #ffe4ea;
 
   --track: #ebe8f5;
@@ -63,11 +67,6 @@
   --btn-glow: 0 10px 22px rgba(109, 40, 217, 0.25);
   --ring: 0 0 0 3px rgba(124, 58, 237, 0.25);
   --scrim: rgba(22, 19, 43, 0.45);
-
-  /* sign-in hero surface */
-  --hero-bg: linear-gradient(180deg, #ffffff, #f6f3ff);
-  --hero-glow: rgba(124, 58, 237, 0.16);
-  --hero-glow-2: rgba(124, 58, 237, 0.06);
 
   --r-sm: 9px;
   --r-md: 12px;
@@ -103,7 +102,7 @@
   --lp-night-line: #1f2844;
   --lp-night-text: #f4f5ff;
   --lp-night-muted: #9aa5c2;
-  --lp-night-faint: #67728f;
+  --lp-night-faint: #8793b3;
   --lp-night-brand: #c4b5fd;
   --lp-night-ring: #4c3a99;
   --lp-night-glow: rgba(124, 58, 237, 0.35);
@@ -132,7 +131,7 @@
     linear-gradient(180deg, #ffffff, #f3effd);
   --lp-hero-text: #16132b;
   --lp-hero-muted: #5f5b7a;
-  --lp-hero-faint: #938fab;
+  --lp-hero-faint: #666280;
   --lp-hero-brand: #6d28d9;
   --lp-hero-line: #e6e3f2;
   --lp-hero-good: #0b7a55;
@@ -160,6 +159,8 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
+
   --bg: #080b17;
   --bg-glow: #1a1245;
   --panel: #0e1325;
@@ -174,7 +175,7 @@
   --text: #f4f5ff;
   --text-2: #c9cde3;
   --muted: #9aa5c2;
-  --faint: #67728f;
+  --faint: #8793b3;
 
   --brand: #a78bfa;
   --brand-strong: #c4b5fd;
@@ -204,10 +205,6 @@
   --ring: 0 0 0 3px rgba(139, 92, 246, 0.35);
   --scrim: rgba(4, 5, 12, 0.6);
 
-  --hero-bg: linear-gradient(180deg, #0b0f22, #070a17);
-  --hero-glow: rgba(124, 58, 237, 0.3);
-  --hero-glow-2: rgba(124, 58, 237, 0.14);
-
   --lp-ok: #34d399;
   --lp-ok-wash: #0f3a2f;
   --lp-warn: #f5b942;
@@ -221,7 +218,7 @@
     linear-gradient(180deg, #0b0f22, #070a17);
   --lp-hero-text: #f4f5ff;
   --lp-hero-muted: #9aa5c2;
-  --lp-hero-faint: #67728f;
+  --lp-hero-faint: #8793b3;
   --lp-hero-brand: #c4b5fd;
   --lp-hero-line: #1f2844;
   --lp-hero-good: #34d399;

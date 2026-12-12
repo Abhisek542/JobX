@@ -5,6 +5,8 @@
    status pills, the layout toggle and the sort menu, on one row. */
 .toolbar {
   margin-bottom: 16px;
+  /* Sized by its own width: the rail and sidebar change it, not just the window. */
+  container: feedbar / inline-size;
 }
 
 .filter-row {
@@ -64,6 +66,12 @@
   right: 11px;
   pointer-events: none;
   color: var(--faint);
+}
+.sort-label {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 select.sort {
   appearance: none;
@@ -136,6 +144,36 @@ select.sort:hover {
   box-shadow: var(--sh-1);
 }
 
+/* Pills, layout and sort share one row. When they can't, give up the words the
+   controls don't need; narrower still, the pills take a row of their own, so
+   sort is never left alone on the second one. */
+@container feedbar (min-width: 701px) and (max-width: 950px) {
+  .pill {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .view-toggle .lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sort-label {
+    display: none;
+  }
+}
+@container feedbar (max-width: 700px) {
+  .pills {
+    flex-basis: 100%;
+  }
+}
+@container feedbar (max-width: 480px) {
+  .sort-label {
+    display: none;
+  }
+}
+
 /* ------------------------------------------------------- company groups --- */
 /* Replaces the old "Sort by: Company", which only interleaved cards
    alphabetically — it clustered a company's roles without separating them, and
@@ -151,7 +189,10 @@ select.sort:hover {
   border-radius: var(--r-lg);
   background: var(--panel-2);
   box-shadow: var(--sh-2);
+  /* clip, not hidden: hidden makes this a scroll container, which stops the
+     sticky header below from sticking to the viewport. */
   overflow: hidden;
+  overflow: clip;
 }
 .cgroup-h {
   margin: 0;
@@ -253,203 +294,16 @@ select.sort:hover {
   }
 }
 
+/* Below the fixed mobile top bar, not behind it. */
+@media (max-width: 900px) {
+  .cgroup-h {
+    top: var(--mobile-bar-h);
+  }
+}
+
 @media (max-width: 560px) {
   .cgroup-best .lbl {
     display: none;
-  }
-}
-
-@media (max-width: 700px) {
-  .toolbar {
-    margin-bottom: 14px;
-  }
-
-  .filter-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 9px;
-  }
-
-  .pills {
-    grid-column: 1 / -1;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    padding: 1px 1px 3px;
-    margin: 0 -1px;
-  }
-
-  .pills::-webkit-scrollbar {
-    display: none;
-  }
-
-  .pill {
-    flex: none;
-    padding: 7px 13px;
-  }
-
-  .view-toggle {
-    min-width: 0;
-  }
-
-  .view-toggle button {
-    padding-left: 9px;
-    padding-right: 9px;
-  }
-
-  .sort-wrap {
-    min-width: 0;
-    margin-left: 0;
-  }
-
-  select.sort {
-    max-width: 176px;
-    min-height: 40px;
-    padding-left: 10px;
-    padding-right: 29px;
-    text-overflow: ellipsis;
-  }
-
-  .feed-head {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 4px 8px;
-    margin-bottom: 11px;
-  }
-
-  .feed-head .sub {
-    flex-basis: 100%;
-    font-size: 12.5px;
-  }
-
-  .collapse-all {
-    margin-left: auto;
-    margin-top: -7px;
-  }
-
-  .cgroups {
-    gap: 10px;
-  }
-
-  .cgroup-btn {
-    gap: 9px;
-    padding: 12px 11px;
-  }
-
-  .cgroup-body {
-    padding: 9px;
-  }
-
-  .card-top {
-    gap: 12px;
-    padding: 15px 14px 12px;
-  }
-
-  .logo {
-    width: 44px;
-    height: 44px;
-    border-radius: 11px;
-    font-size: 15px;
-  }
-
-  .match {
-    gap: 10px;
-    padding-left: 56px;
-  }
-
-  .match-label .why {
-    max-width: none;
-  }
-
-  .card-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px;
-    margin: 0 14px;
-    padding: 10px 0 13px;
-  }
-
-  .card-actions .act {
-    justify-content: center;
-    min-height: 42px;
-    padding: 8px 6px;
-  }
-
-  .card-actions .act.details {
-    grid-column: 1 / -1;
-  }
-
-  .act-spacer {
-    display: none;
-  }
-
-  .card.is-compact {
-    gap: 9px;
-    padding: 10px;
-  }
-
-  .card.is-compact .act.restore {
-    min-height: 40px;
-  }
-
-  .empty {
-    padding: 44px 18px;
-  }
-
-  .pagination {
-    align-items: stretch;
-    gap: 10px;
-    margin-top: 14px;
-  }
-
-  .pagination .range {
-    flex-basis: 100%;
-  }
-
-  .pagination .pages {
-    width: 100%;
-    justify-content: space-between;
-    gap: 4px;
-  }
-
-  .pagination .page-btn {
-    min-width: 40px;
-  }
-
-  .pagination .page-btn:not([aria-current='page']) {
-    padding-left: 7px;
-    padding-right: 7px;
-  }
-}
-
-@media (max-width: 360px) {
-  .view-toggle button {
-    padding-left: 7px;
-    padding-right: 7px;
-  }
-
-  .view-toggle button:last-child {
-    font-size: 0;
-    gap: 0;
-  }
-
-  .view-toggle button:last-child::after {
-    content: 'Company';
-    font-size: 12.5px;
-  }
-
-  .pagination .page-btn {
-    font-size: 0;
-  }
-
-  .pagination .page-btn svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .pagination .page-btn[aria-current='page'] {
-    font-size: 12.5px;
   }
 }
 
@@ -567,7 +421,6 @@ select.sort:hover {
   white-space: nowrap;
 }
 .card.is-compact .row-meta {
-  gap: 7px;
   margin-bottom: 0;
   margin-top: 1px;
   font-size: 12.5px;
@@ -641,21 +494,34 @@ select.sort:hover {
 .job-title:hover {
   color: var(--brand);
 }
+/* Each item carries its separator dot in its own left padding. The row is pulled
+   left by that much and clipped there, so whichever item starts a line loses its
+   dot and none is ever left hanging at a line's edge. */
 .meta {
+  --sep: 19px;
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  row-gap: 3px;
+  margin-left: calc(-1 * var(--sep));
+  clip-path: inset(0 0 0 var(--sep));
   color: var(--muted);
   font-size: 12.5px;
   margin-bottom: 11px;
 }
-.meta .dot {
+.meta > span {
+  position: relative;
+  padding-left: var(--sep);
+}
+.meta > span::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: calc(0.725em - 1.5px);
   width: 3px;
   height: 3px;
   border-radius: 50%;
   background: var(--faint);
-  flex: none;
 }
 
 /* The posting is gone (six-day TTL); the card survives only as saved/applied
@@ -924,6 +790,30 @@ select.sort:hover {
   background: linear-gradient(90deg, transparent, var(--panel-2), transparent);
   animation: shimmer 1.3s infinite;
 }
+/* Placeholder lines inside a panel (shared/ui/skeleton-lines.ts). */
+.skel-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 8px 8px 12px;
+}
+.skel-line {
+  position: relative;
+  overflow: hidden;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--panel-3);
+}
+.skel-line:nth-child(odd) {
+  width: 72%;
+}
+.skel-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--panel), transparent);
+  animation: shimmer 1.3s infinite;
+}
 @keyframes shimmer {
   from {
     transform: translateX(-100%);
@@ -950,8 +840,229 @@ select.sort:hover {
   }
 }
 
+/* Phone overrides. Keep these LAST in the file: they share specificity with the
+   base rules above, so anything declared after them silently wins. */
 @media (max-width: 700px) {
+  .toolbar {
+    margin-bottom: 14px;
+  }
+
+  .filter-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 9px;
+  }
+
+  .pills {
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    padding: 1px 1px 3px;
+    margin: 0 -1px;
+  }
+
+  .pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .pill {
+    flex: none;
+    padding: 7px 13px;
+  }
+
+  .view-toggle {
+    min-width: 0;
+    justify-self: start;
+  }
+
+  .view-toggle button {
+    padding-left: 9px;
+    padding-right: 9px;
+  }
+
+  .sort-wrap {
+    min-width: 0;
+    margin-left: 0;
+  }
+
+  select.sort {
+    max-width: 176px;
+    min-height: 40px;
+    padding-left: 10px;
+    padding-right: 29px;
+    text-overflow: ellipsis;
+  }
+
+  .feed-head {
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    margin-bottom: 11px;
+  }
+
+  .feed-head .sub {
+    font-size: 12.5px;
+  }
+
+  .collapse-all {
+    margin-left: auto;
+    margin-top: -7px;
+  }
+
+  .cgroups {
+    gap: 10px;
+  }
+
+  .cgroup-btn {
+    gap: 9px;
+    padding: 12px 11px;
+  }
+
+  .cgroup-body {
+    padding: 9px;
+  }
+
+  /* The score sits under the logo, in space the text column leaves empty, so
+     it adds no height. "Why" is in the detail drawer. */
+  .card-top {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 10px 12px;
+    padding: 15px 14px 8px;
+  }
+
+  .card-info {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
   .match {
-    padding-left: 56px;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 5px;
+    width: auto;
+    padding: 0;
+  }
+
+  /* ScoreRing sets its size inline. */
+  .match .ring {
+    width: 52px !important;
+    height: 52px !important;
+  }
+
+  .match .ring svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .match-label {
+    text-align: center;
+  }
+
+  .match-label .lvl {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+
+  .match-label .why {
+    display: none;
+  }
+
+  .card-actions {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 7px;
+    margin: 0 14px;
+    padding: 6px 0 12px;
+  }
+
+  .card-actions .act {
+    justify-content: center;
+    min-height: 42px;
+    padding: 8px 6px;
+  }
+
+  .card-actions .act.details {
+    grid-column: 1 / -1;
+  }
+
+  .act-spacer {
+    display: none;
+  }
+
+  .card.is-compact {
+    gap: 9px;
+    padding: 10px;
+  }
+
+  .card.is-compact .act.restore {
+    min-height: 40px;
+  }
+
+  .empty {
+    padding: 44px 18px;
+  }
+
+  .pagination {
+    align-items: stretch;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .pagination .range {
+    flex-basis: 100%;
+  }
+
+  .pagination .pages {
+    width: 100%;
+    justify-content: space-between;
+    gap: 4px;
+  }
+
+  .pagination .page-btn {
+    min-width: 40px;
+  }
+
+  .pagination .page-btn:not([aria-current='page']) {
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+
+@media (max-width: 360px) {
+  /* Three labels no longer fit on one line: fall back to a 2 x 2 grid. */
+  .card-actions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .card-actions .act.details {
+    grid-column: auto;
+  }
+
+  .view-toggle button {
+    gap: 4px;
+    padding-left: 5px;
+    padding-right: 5px;
+  }
+
+  select.sort {
+    padding-left: 8px;
+    padding-right: 26px;
+  }
+
+  .pagination .page-btn {
+    font-size: 0;
+  }
+
+  .pagination .page-btn svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .pagination .page-btn[aria-current='page'] {
+    font-size: 12.5px;
   }
 }
