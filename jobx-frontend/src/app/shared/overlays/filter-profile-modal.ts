@@ -127,7 +127,7 @@ import { OverlayShell } from './overlay-shell';
         <div class="note" style="margin:15px 0 15px">
           <app-icon name="info" size="sm" />
           <div>
-            Jobx tracks <b>roles in India</b> only. A role whose board doesn't say where it is
+            JobX tracks <b>roles in India</b> only. A role whose board doesn't say where it is
             still shows up, marked "Location not listed".
           </div>
         </div>
@@ -267,7 +267,7 @@ export class FilterProfileModal {
 
     const keywords = parseList(this.keywords());
     if (!keywords.length) {
-      this.keywordError.set('At least one keyword is required — matching is OR over this list.');
+      this.keywordError.set('Add at least one keyword. One is enough to start matching.');
       return;
     }
 

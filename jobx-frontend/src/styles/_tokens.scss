@@ -9,6 +9,9 @@
    ========================================================================== */
 
 :root {
+  /* native controls and scrollbars follow the app's theme, not the system's */
+  color-scheme: light;
+
   /* surfaces */
   --bg: #f5f4fb;
   --bg-glow: #e9e1ff;
@@ -64,11 +67,6 @@
   --btn-glow: 0 10px 22px rgba(109, 40, 217, 0.25);
   --ring: 0 0 0 3px rgba(124, 58, 237, 0.25);
   --scrim: rgba(22, 19, 43, 0.45);
-
-  /* sign-in hero surface */
-  --hero-bg: linear-gradient(180deg, #ffffff, #f6f3ff);
-  --hero-glow: rgba(124, 58, 237, 0.16);
-  --hero-glow-2: rgba(124, 58, 237, 0.06);
 
   --r-sm: 9px;
   --r-md: 12px;
@@ -161,6 +159,8 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
+
   --bg: #080b17;
   --bg-glow: #1a1245;
   --panel: #0e1325;
@@ -204,10 +204,6 @@
   --btn-glow: 0 10px 24px rgba(124, 58, 237, 0.35);
   --ring: 0 0 0 3px rgba(139, 92, 246, 0.35);
   --scrim: rgba(4, 5, 12, 0.6);
-
-  --hero-bg: linear-gradient(180deg, #0b0f22, #070a17);
-  --hero-glow: rgba(124, 58, 237, 0.3);
-  --hero-glow-2: rgba(124, 58, 237, 0.14);
 
   --lp-ok: #34d399;
   --lp-ok-wash: #0f3a2f;

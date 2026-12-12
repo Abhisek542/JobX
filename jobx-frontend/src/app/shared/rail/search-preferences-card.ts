@@ -40,7 +40,7 @@ import { SkeletonLines } from '../ui/skeleton-lines';
           }
         } @else if (store.needsOnboarding()) {
           <p class="panel-empty">
-            No keywords yet — Jobx can't score anything until you set at least one.
+            No keywords yet — JobX can't score anything until you set at least one.
           </p>
           <button class="btn btn-outline btn-sm" type="button" (click)="edit.emit()">
             <app-icon name="plus" size="xs" />
@@ -60,7 +60,7 @@ import { SkeletonLines } from '../ui/skeleton-lines';
             <app-icon name="x-circle" size="sm" />
             <span class="pref-text">
               <span class="lb">Exclude words · drops on a title hit, −20 in the description</span>
-              <span class="vl exclude">{{ excludeWords() }}</span>
+              <span class="vl" [class.exclude]="store.excludeWords().length">{{ excludeWords() }}</span>
             </span>
             <app-icon name="chevron-right" size="xs" />
           </button>
@@ -77,7 +77,7 @@ import { SkeletonLines } from '../ui/skeleton-lines';
           <button class="pref" type="button" (click)="edit.emit()">
             <app-icon name="sliders" size="sm" />
             <span class="pref-text">
-              <span class="lb">Location · Jobx tracks roles in India only</span>
+              <span class="lb">Location · JobX tracks roles in India only</span>
               <span class="vl">{{ store.locationLabel() }}</span>
             </span>
             <app-icon name="chevron-right" size="xs" />

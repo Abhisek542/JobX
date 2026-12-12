@@ -1225,18 +1225,10 @@
     font-size: clamp(20px, 2.2vw, 26px);
     font-weight: 700;
     letter-spacing: -0.02em;
-    position: relative;
-    &::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 52%;
-      height: 2px;
-      width: 0;
-      background: var(--lp-accent);
-      transition: width 0.6s cubic-bezier(0.6, 0, 0.2, 1);
-      transition-delay: calc(var(--i, 0) * 0.18s);
-    }
+    /* A real line-through, so every line of a wrapped promise is struck. */
+    text-decoration: line-through 2px transparent;
+    transition: text-decoration-color 0.6s ease;
+    transition-delay: calc(var(--i, 0) * 0.18s);
   }
   .lp-prom-x {
     width: 34px;
@@ -1251,8 +1243,8 @@
     transition-delay: calc(var(--i, 0) * 0.18s + 0.45s);
   }
   .lp-prom.in {
-    .lp-prom-t::after {
-      width: 100%;
+    .lp-prom-t {
+      text-decoration-color: var(--lp-accent);
     }
     .lp-prom-x {
       transform: scale(1);
@@ -1378,6 +1370,11 @@
     }
     &::backdrop {
       background: transparent;
+    }
+    /* /login and /register: there is no page behind the card to dim. */
+    &.page {
+      background: var(--lp-hero-bg);
+      backdrop-filter: none;
     }
   }
   .lp-card {
@@ -1701,6 +1698,25 @@
   @media (max-width: 350px) {
     .lp-theme-btn {
       display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .lp-x,
+    .lp-eye {
+      width: 44px;
+      height: 44px;
+    }
+    .lp-tabs button,
+    .lp-alt button {
+      min-height: 44px;
+    }
+    .lp-chip button {
+      position: relative;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -10px -8px;
+      }
     }
   }
   @media (prefers-reduced-motion: reduce) {

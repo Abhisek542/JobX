@@ -1,5 +1,4 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { environment } from '../../../environments/environment';
 import { ApiError, AppError } from '../models/api-error.model';
 
 /**
@@ -13,7 +12,7 @@ export function toAppError(response: HttpErrorResponse): AppError {
     return new AppError(
       0,
       'network_unreachable',
-      `Can't reach the Jobx backend at ${environment.apiBase}. Check your connection and try again.`,
+      "Can't reach JobX right now. Check your connection and try again.",
     );
   }
 
@@ -50,7 +49,7 @@ function fallbackDetail(response: HttpErrorResponse): string {
     case 502:
     case 503:
     case 504:
-      return 'The backend is unavailable right now.';
+      return 'JobX is unavailable right now. Try again in a minute.';
     default:
       return response.statusText || `Request failed (${response.status}).`;
   }

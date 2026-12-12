@@ -175,7 +175,7 @@ export class WatchlistStore {
         this.replace(company);
         this.toasts.ok(
           status === 'PAUSED'
-            ? `${company.companyName} paused — Jobx will stop checking that board`
+            ? `${company.companyName} paused — JobX will stop checking that board`
             : `${company.companyName} is active again`,
         );
       },
@@ -349,7 +349,7 @@ export class WatchlistStore {
       case 409:
         return `${company.companyName} is ${company.status.toLowerCase()} — only active companies can be checked`;
       case 502:
-        return `${company.companyName}'s board is unreachable — Jobx will retry automatically`;
+        return `${company.companyName}'s board is unreachable — JobX will retry automatically`;
       case 404:
         return `${company.companyName} is no longer on your watchlist`;
       default:

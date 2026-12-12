@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Jobx</title>
+  <title>JobX</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f5f4fb">
@@ -17,10 +17,14 @@
     (function () {
       try {
         var stored = localStorage.getItem('jobx-theme');
-        document.documentElement.dataset.theme =
+        var theme =
           stored === 'light' || stored === 'dark'
             ? stored
             : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+        // Same value as THEME_COLOR in theme.service.ts.
+        if (theme === 'dark')
+          document.querySelector('meta[name="theme-color"]').content = '#080b17';
       } catch (e) {}
     })();
   </script>

@@ -19,13 +19,13 @@ export const routes: Routes = [
   {
     path: 'login',
     canActivate: [guestGuard],
-    title: 'Sign in · Jobx',
+    title: 'Sign in · JobX',
     loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage),
   },
   {
     path: 'register',
     canActivate: [guestGuard],
-    title: 'Create account · Jobx',
+    title: 'Create account · JobX',
     loadComponent: () => import('./features/auth/register.page').then((m) => m.RegisterPage),
   },
   {
@@ -35,24 +35,24 @@ export const routes: Routes = [
     children: [
       {
         path: 'dashboard',
-        title: 'Dashboard · Jobx',
+        title: 'Dashboard · JobX',
         loadComponent: () =>
           import('./features/dashboard/dashboard.page').then((m) => m.DashboardPage),
       },
       {
         path: 'matches',
-        title: 'Matches · Jobx',
+        title: 'Matches · JobX',
         loadComponent: () => import('./features/matches/matches.page').then((m) => m.MatchesPage),
       },
       {
         path: 'watchlist',
-        title: 'Watchlist · Jobx',
+        title: 'Watchlist · JobX',
         loadComponent: () =>
           import('./features/watchlist/watchlist.page').then((m) => m.WatchlistPage),
       },
       {
         path: 'profile',
-        title: 'Profile · Jobx',
+        title: 'Profile · JobX',
         loadComponent: () => import('./features/profile/profile.page').then((m) => m.ProfilePage),
       },
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },

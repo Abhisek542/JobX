@@ -421,7 +421,6 @@ select.sort:hover {
   white-space: nowrap;
 }
 .card.is-compact .row-meta {
-  gap: 7px;
   margin-bottom: 0;
   margin-top: 1px;
   font-size: 12.5px;
@@ -495,21 +494,34 @@ select.sort:hover {
 .job-title:hover {
   color: var(--brand);
 }
+/* Each item carries its separator dot in its own left padding. The row is pulled
+   left by that much and clipped there, so whichever item starts a line loses its
+   dot and none is ever left hanging at a line's edge. */
 .meta {
+  --sep: 19px;
   display: flex;
   align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  row-gap: 3px;
+  margin-left: calc(-1 * var(--sep));
+  clip-path: inset(0 0 0 var(--sep));
   color: var(--muted);
   font-size: 12.5px;
   margin-bottom: 11px;
 }
-.meta .dot {
+.meta > span {
+  position: relative;
+  padding-left: var(--sep);
+}
+.meta > span::before {
+  content: '';
+  position: absolute;
+  left: 8px;
+  top: calc(0.725em - 1.5px);
   width: 3px;
   height: 3px;
   border-radius: 50%;
   background: var(--faint);
-  flex: none;
 }
 
 /* The posting is gone (six-day TTL); the card survives only as saved/applied

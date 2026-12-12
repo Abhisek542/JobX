@@ -158,7 +158,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       <app-empty-state
         icon="star"
         heading="Add your first company"
-        body="Jobx only reads boards you're watching, and keeps the roles located in India. Add a company and Jobx checks its careers page every 30 minutes — you see new roles before they reach the aggregators."
+        body="JobX only reads boards you're watching, and keeps the roles located in India. Add a company and JobX checks its careers page every 30 minutes — you see new roles before they reach the aggregators."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openAddCompany()">
           {{ catalog.addLabel() }}
@@ -168,7 +168,7 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
       <app-empty-state
         icon="sliders"
         heading="Set your keywords"
-        body="Nothing can be scored until Jobx knows what you're looking for. Jobx tracks roles in India; matching is OR-based — one keyword is enough to start, and extra keywords only add reach."
+        body="Nothing can be scored until JobX knows what you're looking for. JobX tracks roles in India; one keyword is enough to start, and extra keywords only add reach."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openPreferences()">
           Set your keywords
@@ -180,14 +180,14 @@ const EMPTY_TITLE: Record<StatusFilter, string> = {
         icon="alert"
         tone="bad"
         heading="No matches to show"
-        body="Jobx couldn't load your watchlist or preferences, so it can't say why. Try again in a minute."
+        body="JobX couldn't load your watchlist or preferences, so it can't say why. Try again in a minute."
       >
         <button class="btn btn-primary" type="button" (click)="retry()">Try again</button>
       </app-empty-state>
     } @else {
       <app-empty-state
         [heading]="EMPTY_TITLE[feed.status()]"
-        body="Jobx checks every watched board on a 30-minute cycle. New roles land here as soon as they appear — and a role only appears if it clears your exclude words and hits at least one keyword."
+        body="JobX checks every watched board on a 30-minute cycle. New roles land here as soon as they appear — and a role only appears if it clears your exclude words and hits at least one keyword."
       >
         <button class="btn btn-primary" type="button" (click)="ui.openPreferences()">
           Widen your keywords
@@ -256,7 +256,7 @@ export class MatchFeed {
       .sort()
       .at(-1);
     if (!checked) return 'No board has been checked yet.';
-    return `Boards last checked ${relTime(checked)} · Jobx re-checks every 30 minutes`;
+    return `Boards last checked ${relTime(checked)} · JobX re-checks every 30 minutes`;
   });
 
   protected readonly filteredEmptyTitle = computed(() =>
@@ -267,7 +267,7 @@ export class MatchFeed {
 
   protected readonly filteredEmptyBody = computed(() =>
     this.feed.isSearching()
-      ? 'Search looks at job title, company and matched keywords only — the API returns nothing else to search.'
+      ? 'Search looks at job title, company and matched keywords only.'
       : 'Nothing in this view right now. Clear the filters to see the rest of your feed.',
   );
 
@@ -336,6 +336,6 @@ export class MatchFeed {
   }
 
   protected onOpenPosting(): void {
-    this.toasts.show('Opening the company posting — Jobx never applies for you');
+    this.toasts.show('Opening the company posting — JobX never applies for you');
   }
 }

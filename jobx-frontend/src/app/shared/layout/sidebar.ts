@@ -17,7 +17,7 @@ import { Icon } from '../ui/icon';
   template: `
     <aside id="app-nav" class="sidebar" aria-label="Main" [class.open]="mobileOpen()">
       <div class="brand">
-        <span class="brand-mark">j</span><span>Job<span class="x">X</span></span>
+        <span class="brand-mark">X</span><span>Job<span class="x">X</span></span>
       </div>
 
       <nav class="nav">

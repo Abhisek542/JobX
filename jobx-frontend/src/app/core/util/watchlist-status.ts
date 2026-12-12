@@ -34,7 +34,7 @@ export function companyStatusLine(
   now: number = Date.now(),
 ): CompanyStatusLine {
   if (company.status === 'UNSUPPORTED') {
-    return { dot: 'idle', text: 'Board has no public API', bad: false, canCheck: false };
+    return { dot: 'idle', text: "JobX can't read this board", bad: false, canCheck: false };
   }
   if (company.status === 'PAUSED') {
     return { dot: 'idle', text: 'Paused', bad: false, canCheck: false };
