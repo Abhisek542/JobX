@@ -1,8 +1,16 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+} from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
 import { AuthStore } from '../../core/services/auth.store';
 import { CatalogStore } from '../../core/services/catalog.store';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
+import { ThemeService } from '../../core/services/theme.service';
 import { UiStore } from '../../core/services/ui.store';
 import { WatchlistStore } from '../../core/services/watchlist.store';
 import { FeedStore } from '../../features/dashboard/feed.store';
@@ -29,6 +37,7 @@ import { Sidebar } from './sidebar';
 @Component({
   selector: 'app-shell',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(document:keydown)': 'onKeydown($event)' },
   imports: [
     AddCompanyModal,
     ChooseCompaniesModal,
@@ -40,28 +49,48 @@ import { Sidebar } from './sidebar';
     SkeletonLines,
   ],
   template: `
-    <div class="app" [class.nav-collapsed]="ui.navCollapsed()">
+    <div class="app" [class.nav-collapsed]="ui.collapsed()">
       <app-sidebar
-        [collapsed]="ui.navCollapsed()"
+        [collapsed]="ui.collapsed()"
         [mobileOpen]="ui.mobileNavOpen()"
         (toggleCollapse)="ui.toggleNavCollapsed()"
-        (addCompany)="ui.openAddCompany()"
+        (addCompany)="addCompanyFromNav()"
         (signOut)="signOut()"
-        (navigated)="ui.closeMobileNav()"
+        (navigated)="closeNav()"
       />
 
-      <div class="nav-scrim" [class.open]="ui.mobileNavOpen()" (click)="ui.closeMobileNav()"></div>
+      <div class="nav-scrim" [class.open]="ui.mobileNavOpen()" (click)="closeNav()"></div>
 
       <div class="mobile-bar">
         <button
-          class="btn btn-ghost btn-icon"
+          class="btn btn-ghost btn-icon nav-toggle"
           type="button"
           aria-label="Open navigation"
-          (click)="ui.toggleMobileNav()"
+          aria-controls="app-nav"
+          [attr.aria-expanded]="ui.mobileNavOpen()"
+          (click)="openNav()"
         >
           <app-icon name="menu" />
         </button>
         <div class="brand"><span>Job<span class="x">X</span></span></div>
+        <!-- These two replace the page's own copies in <app-action-bar>, which
+             _layout.scss hides at this width, so the feed starts a row higher. -->
+        <button
+          class="btn btn-ghost btn-icon"
+          type="button"
+          [attr.aria-label]="theme.isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+          (click)="theme.toggle()"
+        >
+          <app-icon [name]="theme.isDark() ? 'sun' : 'moon'" />
+        </button>
+        <button
+          class="btn btn-primary btn-icon"
+          type="button"
+          [attr.aria-label]="catalog.addLabel()"
+          (click)="ui.openAddCompany()"
+        >
+          <app-icon name="plus" size="sm" />
+        </button>
       </div>
 
       <router-outlet />
@@ -122,6 +151,9 @@ import { Sidebar } from './sidebar';
 })
 export class AppShell {
   protected readonly ui = inject(UiStore);
+  protected readonly theme = inject(ThemeService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
   private readonly feed = inject(FeedStore);
@@ -135,6 +167,52 @@ export class AppShell {
     this.watchlist.load();
     this.profile.load();
     this.catalog.load();
+  }
+
+  /* The slide-in menu is modal while open: focus moves in, Tab stays in, Escape
+     closes, and focus goes back to the button. (Scroll lock: _layout.scss.) */
+
+  protected openNav(): void {
+    this.ui.toggleMobileNav();
+    afterNextRender(() => this.navControls()[0]?.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
+  }
+
+  protected closeNav(): void {
+    if (!this.ui.mobileNavOpen()) return;
+    this.ui.closeMobileNav();
+    this.host.nativeElement.querySelector<HTMLElement>('.nav-toggle')?.focus();
+  }
+
+  protected addCompanyFromNav(): void {
+    // Close first: the overlay remembers what had focus and returns to it, and a
+    // control inside the closed menu can't take focus back.
+    this.closeNav();
+    this.ui.openAddCompany();
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (!this.ui.mobileNavOpen()) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeNav();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+
+    const items = this.navControls();
+    const index = items.indexOf(document.activeElement as HTMLElement);
+    const leaving = event.shiftKey ? index <= 0 : index === -1 || index === items.length - 1;
+    if (!leaving) return;
+    event.preventDefault();
+    items[event.shiftKey ? items.length - 1 : 0]?.focus();
+  }
+
+  private navControls(): HTMLElement[] {
+    return Array.from(
+      this.host.nativeElement.querySelectorAll<HTMLElement>('.sidebar a[href], .sidebar button'),
+    ).filter((el) => el.getClientRects().length > 0);
   }
 
   protected signOut(): void {

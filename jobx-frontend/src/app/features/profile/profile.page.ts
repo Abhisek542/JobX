@@ -58,8 +58,8 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
           <section class="page-section">
             <h2>Search preferences</h2>
             <p class="lede">
-              These three rules are the entire matching engine. Keyword hits in the title count double;
-              experience only moves the score.
+              These rules are the entire matching engine. A keyword in the title is worth more than one
+              in the description, and experience only moves the score.
             </p>
 
             @if (!profile.known()) {
@@ -103,7 +103,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
               </div>
 
               <div class="kv" style="border-top:0">
-                <span>Exclude words · drop the role entirely</span>
+                <span>Exclude words · drops on a title hit, −20 in the description</span>
                 <b>{{ profile.excludeWords().length }}</b>
               </div>
               <div class="kw-list" style="margin:10px 0 16px">
@@ -132,7 +132,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
             <app-icon name="info" size="sm" />
             <div>
               Jobx never applies on your behalf and never invents a skill you don't have. Scores come
-              from keyword overlap and experience distance only — nothing hidden, no model in the loop.
+              only from the rules above — nothing hidden, no model in the loop.
             </div>
           </div>
         </div>

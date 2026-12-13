@@ -200,8 +200,8 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
           <app-icon name="info" size="sm" />
           <div>
             A board marked <b>Refresh issue</b> means the last attempt failed — Jobx keeps retrying
-            on the normal cycle. Boards on platforms Jobx can't read yet (Rippling or BambooHR, for
-            now) are marked <b>unsupported</b> instead of pretending to watch them.
+            on the normal cycle. A board on a platform Jobx can't read is marked <b>unsupported</b>
+            instead of pretending to watch it.
           </div>
         </div>
       }

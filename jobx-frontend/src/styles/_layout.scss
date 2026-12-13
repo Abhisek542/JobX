@@ -501,13 +501,27 @@ app-match-card {
     height: calc(100dvh - env(safe-area-inset-top));
     width: 264px;
     transform: translateX(-100%);
-    transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
+    /* Off-screen is not enough: hidden keeps its links out of the Tab order.
+       The delay lets the slide-out finish first. */
+    visibility: hidden;
+    transition:
+      transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1),
+      visibility 0s 0.24s;
     background: var(--panel);
   }
   .sidebar.open {
     transform: none;
+    visibility: visible;
+    transition-delay: 0s;
     /* Only while open: off-canvas, the shadow still bleeds onto the page edge. */
     box-shadow: var(--sh-pop);
+  }
+  body:has(.sidebar.open) {
+    overflow: hidden;
+  }
+  /* A desktop-only preference; the menu is closed by its scrim or Escape. */
+  .collapse-btn {
+    display: none;
   }
   .nav-scrim.open {
     display: block;
@@ -530,17 +544,22 @@ app-match-card {
   }
   .mobile-bar .brand {
     padding: 0;
+    margin-right: auto;
     font-size: 20px;
   }
   .main {
     padding: 20px 18px 48px;
   }
-  .top-me .who,
-  .action-bar .add-label {
+  /* Theme and "add" are in the mobile bar, the account is in the menu. What is
+     left here is the search box, and nothing at all on the other pages. */
+  .action-bar > :not(.top-search) {
     display: none;
   }
-  .top-me {
-    padding-left: 10px;
+  .action-bar:not(:has(.top-search)) {
+    display: none;
+  }
+  .top-search {
+    max-width: none;
   }
 }
 
@@ -550,36 +569,15 @@ app-match-card {
   }
 
   .action-bar {
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
   }
 
-  .top-search {
-    order: -1;
-    flex: 1 0 100%;
-    max-width: none;
+  /* On the feed, the first job matters more than the page's tagline. */
+  .action-bar:has(.top-search) + .page-head {
+    margin: 0 0 10px;
   }
-
-  .action-bar .spacer {
+  .action-bar:has(.top-search) + .page-head .sub {
     display: none;
-  }
-
-  .action-bar > .btn-icon {
-    margin-left: auto;
-  }
-
-  .top-me {
-    padding-left: 0;
-    margin-left: 0;
-    border-left: 0;
-  }
-
-  .top-search input,
-  .field input,
-  .field select,
-  .field textarea {
-    font-size: 16px;
   }
 
   .page-head {
@@ -621,10 +619,5 @@ app-match-card {
 
   .mobile-bar .brand {
     font-size: 19px;
-  }
-
-  .top-me .avatar {
-    width: 34px;
-    height: 34px;
   }
 }

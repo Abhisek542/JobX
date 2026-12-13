@@ -5,6 +5,8 @@
    status pills, the layout toggle and the sort menu, on one row. */
 .toolbar {
   margin-bottom: 16px;
+  /* Sized by its own width: the rail and sidebar change it, not just the window. */
+  container: feedbar / inline-size;
 }
 
 .filter-row {
@@ -64,6 +66,12 @@
   right: 11px;
   pointer-events: none;
   color: var(--faint);
+}
+.sort-label {
+  margin-right: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  white-space: nowrap;
 }
 select.sort {
   appearance: none;
@@ -134,6 +142,36 @@ select.sort:hover {
   background: var(--panel-3);
   color: var(--text);
   box-shadow: var(--sh-1);
+}
+
+/* Pills, layout and sort share one row. When they can't, give up the words the
+   controls don't need; narrower still, the pills take a row of their own, so
+   sort is never left alone on the second one. */
+@container feedbar (min-width: 701px) and (max-width: 950px) {
+  .pill {
+    padding-left: 11px;
+    padding-right: 11px;
+  }
+  .view-toggle .lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .sort-label {
+    display: none;
+  }
+}
+@container feedbar (max-width: 700px) {
+  .pills {
+    flex-basis: 100%;
+  }
+}
+@container feedbar (max-width: 480px) {
+  .sort-label {
+    display: none;
+  }
 }
 
 /* ------------------------------------------------------- company groups --- */
@@ -824,6 +862,7 @@ select.sort:hover {
 
   .view-toggle {
     min-width: 0;
+    justify-self: start;
   }
 
   .view-toggle button {
@@ -845,14 +884,13 @@ select.sort:hover {
   }
 
   .feed-head {
-    align-items: flex-start;
     flex-wrap: wrap;
+    align-items: baseline;
     gap: 4px 8px;
     margin-bottom: 11px;
   }
 
   .feed-head .sub {
-    flex-basis: 100%;
     font-size: 12.5px;
   }
 
@@ -874,19 +912,51 @@ select.sort:hover {
     padding: 9px;
   }
 
+  /* The score sits under the logo, in space the text column leaves empty, so
+     it adds no height. "Why" is in the detail drawer. */
   .card-top {
-    gap: 12px;
-    padding: 15px 14px 12px;
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: 10px 12px;
+    padding: 15px 14px 8px;
+  }
+
+  .card-info {
+    grid-column: 2;
+    grid-row: 1 / span 2;
   }
 
   .match {
-    gap: 10px;
-    /* logo (sized inline by CompanyLogo) + the .card-top gap */
-    padding-left: 64px;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 5px;
+    width: auto;
+    padding: 0;
+  }
+
+  /* ScoreRing sets its size inline. */
+  .match .ring {
+    width: 52px !important;
+    height: 52px !important;
+  }
+
+  .match .ring svg {
+    width: 100%;
+    height: 100%;
+  }
+
+  .match-label {
+    text-align: center;
+  }
+
+  .match-label .lvl {
+    font-size: 11px;
+    line-height: 1.2;
   }
 
   .match-label .why {
-    max-width: none;
+    display: none;
   }
 
   .card-actions {
@@ -894,7 +964,7 @@ select.sort:hover {
     grid-template-columns: repeat(3, auto);
     gap: 7px;
     margin: 0 14px;
-    padding: 10px 0 13px;
+    padding: 6px 0 12px;
   }
 
   .card-actions .act {
@@ -961,18 +1031,14 @@ select.sort:hover {
   }
 
   .view-toggle button {
-    padding-left: 7px;
-    padding-right: 7px;
+    gap: 4px;
+    padding-left: 5px;
+    padding-right: 5px;
   }
 
-  .view-toggle button:last-child {
-    font-size: 0;
-    gap: 0;
-  }
-
-  .view-toggle button:last-child::after {
-    content: 'Company';
-    font-size: 12.5px;
+  select.sort {
+    padding-left: 8px;
+    padding-right: 26px;
   }
 
   .pagination .page-btn {

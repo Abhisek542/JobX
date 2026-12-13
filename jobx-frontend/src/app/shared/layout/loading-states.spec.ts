@@ -2,7 +2,7 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { errorInterceptor } from '../../core/interceptors/error.interceptor';
 import { CatalogStore } from '../../core/services/catalog.store';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
@@ -37,6 +37,8 @@ describe('loading and error states', () => {
   };
 
   beforeEach(() => {
+    // jsdom has none; the shell's theme button needs it.
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined }));
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(withInterceptors([errorInterceptor])),
@@ -47,7 +49,10 @@ describe('loading and error states', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
-  afterEach(() => http.verify());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    http.verify();
+  });
 
   it('health card claims nothing until the watchlist answers, and recovers on retry', () => {
     const fixture = TestBed.createComponent(WatchlistHealthCard);

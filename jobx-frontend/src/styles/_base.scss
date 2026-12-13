@@ -344,4 +344,18 @@ a {
   .btn-sm {
     min-height: 40px;
   }
+
+  .btn-icon {
+    min-width: 44px;
+  }
+}
+
+/* iOS Safari zooms the page when a focused field's text is under 16px, and stays
+   zoomed. !important because every form sets its own, more specific size. */
+@media (pointer: coarse), (max-width: 700px) {
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }

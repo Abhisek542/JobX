@@ -1650,7 +1650,8 @@
       padding: 0 16px;
     }
     .lp-login {
-      display: none;
+      min-height: 44px;
+      white-space: nowrap;
     }
     .lp-nav .lp-wrap {
       gap: 12px;
@@ -1694,6 +1695,12 @@
     }
     .lp-days {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  /* Log in must stay reachable; the theme follows the device by default. */
+  @media (max-width: 350px) {
+    .lp-theme-btn {
+      display: none;
     }
   }
   @media (prefers-reduced-motion: reduce) {
