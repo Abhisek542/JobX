@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, output } from '@angular/core';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
 import { Icon } from '../ui/icon';
+import { SkeletonLines } from '../ui/skeleton-lines';
 
 /**
  * Rail panel 1 of 2 (change #1, uiux_plan.md §0).
@@ -13,16 +14,31 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'app-search-preferences-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, SkeletonLines],
   template: `
     <section class="panel">
       <div class="panel-head">
         <h3>Search preferences</h3>
-        <button class="link" type="button" (click)="edit.emit()">Edit</button>
+        @if (store.known()) {
+          <button class="link" type="button" (click)="edit.emit()">Edit</button>
+        }
       </div>
 
       <div class="panel-body">
-        @if (store.needsOnboarding()) {
+        @if (!store.known()) {
+          @if (store.error() && !store.loading()) {
+            <p class="panel-empty">Couldn't load your preferences.</p>
+            <button
+              class="btn btn-outline btn-sm"
+              type="button"
+              (click)="store.load({ force: true })"
+            >
+              Try again
+            </button>
+          } @else {
+            <app-skeleton-lines label="Loading your preferences" [rows]="4" />
+          }
+        } @else if (store.needsOnboarding()) {
           <p class="panel-empty">
             No keywords yet — Jobx can't score anything until you set at least one.
           </p>

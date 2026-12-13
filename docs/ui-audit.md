@@ -2,7 +2,7 @@
 
 Date: 2026-12-12 · Commit: `a25f038`
 
-> **Status:** H1–H5, H7, M1, M2, M3 and M6 are fixed on branch `task/UI_Audit`, in `jobx-frontend/src/styles`. Everything else is still open. The findings, screenshots and line numbers below describe the code **before** those fixes.
+> **Status:** H1–H5, H7, M1, M2, M3 and M6 are fixed on branch `task/UI_Audit` (PR #61). H6 and H8 are fixed on `task/ui-loading-states`, stacked on it. Everything else is still open. The findings, screenshots and line numbers below describe the code **before** those fixes.
 
 ## Summary
 

@@ -7,6 +7,7 @@ import { absoluteTime } from '../../core/util/time';
 import { ActionBar } from '../../shared/layout/action-bar';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { Icon } from '../../shared/ui/icon';
+import { SkeletonLines } from '../../shared/ui/skeleton-lines';
 
 /**
  * Profile = account identity + the filter profile, stated as the rules they
@@ -19,7 +20,7 @@ import { Icon } from '../../shared/ui/icon';
 @Component({
   selector: 'app-profile-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ActionBar, EmptyState, Icon],
+  imports: [ActionBar, EmptyState, Icon, SkeletonLines],
   template: `
     <main class="main">
       <app-action-bar title="Profile" subtitle="Your account, and the rules Jobx matches with." />
@@ -61,7 +62,26 @@ import { Icon } from '../../shared/ui/icon';
               experience only moves the score.
             </p>
 
-            @if (profile.needsOnboarding()) {
+            @if (!profile.known()) {
+              @if (profile.error(); as error) {
+                <app-empty-state
+                  icon="alert"
+                  tone="bad"
+                  heading="Couldn't load your preferences"
+                  [body]="error.detail"
+                >
+                  <button
+                    class="btn btn-primary"
+                    type="button"
+                    (click)="profile.load({ force: true })"
+                  >
+                    Try again
+                  </button>
+                </app-empty-state>
+              } @else {
+                <app-skeleton-lines label="Loading your preferences" [rows]="5" />
+              }
+            } @else if (profile.needsOnboarding()) {
               <app-empty-state
                 icon="sliders"
                 heading="No keywords set yet"
@@ -129,6 +149,9 @@ export class ProfilePage {
   protected readonly updatedAt = computed(() => absoluteTime(this.profile.profile()?.updatedAt));
 
   protected readonly boardsLine = computed(() => {
+    if (!this.watchlist.loaded()) {
+      return this.watchlist.error() ? "Couldn't load your boards." : 'Loading your boards…';
+    }
     const count = this.watchlist.companies().length;
     if (count === 0) return "No boards yet — Jobx only sees companies you've added.";
     return `${count} board${count > 1 ? 's' : ''} on your watchlist · ${

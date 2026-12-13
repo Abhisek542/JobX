@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { WatchlistApi } from '../api/watchlist.api';
 import { CatalogCompany } from '../models/watchlist.model';
 
@@ -7,9 +7,11 @@ import { CatalogCompany } from '../models/watchlist.model';
  * GET /companies/catalog. The backend flag is the single source of truth:
  * nothing in the frontend decides the mode on its own.
  *
- * Until the first load answers, `curated` is false, so the add-company entry
- * points read "Add company". If the load fails it stays false too; the backend
- * still enforces the gates, so the worst case is the old modal answering 403.
+ * `curated` is false until the first load answers. If the load fails it stays
+ * false; the backend still enforces the gates, so the worst case is the old modal
+ * answering 403. While that first load is in flight the entry points use
+ * `showCurated`, which assumes the beta list, so the button doesn't change its
+ * label under the user and an early click lands on the chooser's loading state.
  */
 @Injectable({ providedIn: 'root' })
 export class CatalogStore {
@@ -26,9 +28,14 @@ export class CatalogStore {
   readonly loaded = this.loadedSignal.asReadonly();
   readonly loading = this.loadingSignal.asReadonly();
 
+  /** What the add-company entry points should present right now. */
+  readonly showCurated = computed(
+    () => this.curatedSignal() || (this.loadingSignal() && !this.loadedSignal()),
+  );
+
   /** "Choose companies" during the beta, "Add company" otherwise. */
   addLabel(): string {
-    return this.curatedSignal() ? 'Choose companies' : 'Add company';
+    return this.showCurated() ? 'Choose companies' : 'Add company';
   }
 
   load(options: { force?: boolean } = {}): void {

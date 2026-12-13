@@ -6,6 +6,7 @@ import { WatchedCompanyResponse } from '../../core/models/watchlist.model';
 import { companyStatusLine } from '../../core/util/watchlist-status';
 import { ScoreRing } from '../feed/score-ring';
 import { Icon } from '../ui/icon';
+import { SkeletonLines } from '../ui/skeleton-lines';
 
 /**
  * Rail panel 2 of 2 (change #1, uiux_plan.md §0).
@@ -18,7 +19,7 @@ import { Icon } from '../ui/icon';
 @Component({
   selector: 'app-watchlist-health-card',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, RouterLink, ScoreRing],
+  imports: [Icon, RouterLink, ScoreRing, SkeletonLines],
   template: `
     <section class="panel">
       <div class="panel-head">
@@ -27,7 +28,20 @@ import { Icon } from '../ui/icon';
       </div>
 
       <div class="panel-body">
-        @if (store.isEmpty()) {
+        @if (!store.loaded()) {
+          @if (store.error()) {
+            <p class="panel-empty">Couldn't load your watchlist.</p>
+            <button
+              class="btn btn-outline btn-sm"
+              type="button"
+              (click)="store.load({ force: true })"
+            >
+              Try again
+            </button>
+          } @else {
+            <app-skeleton-lines label="Loading your watchlist" [rows]="5" />
+          }
+        } @else if (store.isEmpty()) {
           <p class="panel-empty">
             @if (catalog.curated()) {
               You're not watching any boards yet. Pick from the companies Jobx already reads — each
@@ -82,7 +96,7 @@ import { Icon } from '../ui/icon';
         }
       </div>
 
-      @if (!store.isEmpty()) {
+      @if (store.loaded() && !store.isEmpty()) {
         <a class="panel-foot" routerLink="/watchlist">
           Manage watchlist
           <app-icon name="chevron-right" size="xs" />

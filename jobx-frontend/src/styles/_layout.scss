@@ -287,9 +287,19 @@ app-match-card {
   align-items: center;
   gap: 12px;
   margin-bottom: 22px;
+  /* The bar's room depends on the rail and the collapsed sidebar, not just the
+     window, so what it shows is decided by its own width. */
+  container: topbar / inline-size;
 }
 .action-bar .spacer {
   flex: 1;
+}
+/* With a search box, the box takes the free space; a spacer would halve it. */
+.top-search + .spacer {
+  display: none;
+}
+.top-search ~ .btn-icon {
+  margin-left: auto;
 }
 .top-search {
   position: relative;
@@ -315,6 +325,9 @@ app-match-card {
   font-size: 14px;
   outline: none;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.top-search input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 .top-search input::placeholder {
   color: var(--faint);
@@ -355,6 +368,20 @@ app-match-card {
   display: block;
   font-size: 11.5px;
   color: var(--faint);
+}
+.top-me .who {
+  max-width: 200px;
+}
+.top-me .nm,
+.top-me .em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Search matters more than repeating the account the sidebar already shows. */
+@container topbar (max-width: 900px) {
+  .top-me .who {
+    display: none;
+  }
 }
 
 .page-head {
