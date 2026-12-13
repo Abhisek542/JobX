@@ -23,7 +23,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
   imports: [ActionBar, EmptyState, Icon, SkeletonLines],
   template: `
     <main class="main">
-      <app-action-bar title="Profile" subtitle="Your account, and the rules Jobx matches with." />
+      <app-action-bar title="Profile" subtitle="Your account, and the rules JobX matches with." />
 
       <div class="profile-grid">
         <div class="profile-col">
@@ -35,16 +35,15 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
                 <div class="em">{{ auth.email() }}</div>
               </div>
             </div>
-            <p class="lede">Signed in with a 7-day token. Signing out clears it from this device.</p>
+            <p class="lede">You stay signed in on this device for up to 7 days, or until you sign out.</p>
             <div class="kv"><span>Email</span><b>{{ auth.email() }}</b></div>
             <div class="kv">
               <span>Display name</span><b>{{ auth.name() }} · derived from your email</b>
             </div>
-            <div class="kv"><span>User ID</span><b class="mono">{{ auth.userId() }}</b></div>
           </section>
 
           <section class="page-section">
-            <h2>What Jobx is watching</h2>
+            <h2>What JobX is watching</h2>
             <p class="lede">{{ boardsLine() }}</p>
             <div class="kw-list">
               @for (company of watchlist.ordered(); track company.id) {
@@ -85,7 +84,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
               <app-empty-state
                 icon="sliders"
                 heading="No keywords set yet"
-                body="Jobx can't score anything until you give it at least one keyword. Matching is OR-based, so one is enough to start."
+                body="JobX can't score anything until you give it at least one keyword. One is enough to start."
               >
                 <button class="btn btn-primary" type="button" (click)="ui.openPreferences()">
                   Set your keywords
@@ -131,7 +130,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
           <div class="note">
             <app-icon name="info" size="sm" />
             <div>
-              Jobx never applies on your behalf and never invents a skill you don't have. Scores come
+              JobX never applies on your behalf and never invents a skill you don't have. Scores come
               only from the rules above — nothing hidden, no model in the loop.
             </div>
           </div>
@@ -153,7 +152,7 @@ export class ProfilePage {
       return this.watchlist.error() ? "Couldn't load your boards." : 'Loading your boards…';
     }
     const count = this.watchlist.companies().length;
-    if (count === 0) return "No boards yet — Jobx only sees companies you've added.";
+    if (count === 0) return "No boards yet — JobX only sees companies you've added.";
     return `${count} board${count > 1 ? 's' : ''} on your watchlist · ${
       this.watchlist.health().healthy
     } checking fine.`;

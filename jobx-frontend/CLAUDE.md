@@ -380,10 +380,9 @@ Detect ATS from careers URL, hit that platform's public job API directly:
     `careers-inc.nttdata.com`) and Cognizant (`COGNIZANT`, token = ISO-2 country `IN`):
     **built 2026-11-15** (add-missing-companies batch 2).
   - The UI lists a platform only once its fetcher ships. `SUPPORTED_PLATFORMS` and
-    `TOKEN_HINTS` hold the fifteen watchable sources. The auth-hero list and the
-    landing page's `READABLE_BOARDS` hold **ATS platforms only** (SuccessFactors is
-    in them), so Amazon, Capgemini and Cognizant are left out of them on purpose. The hero's platform count is
-    `platforms.length`, never a hard-coded number.
+    `TOKEN_HINTS` hold the fifteen watchable sources. The landing page's
+    `READABLE_BOARDS` holds **ATS platforms only** (SuccessFactors is in it), so Amazon,
+    Capgemini and Cognizant are left out of it on purpose.
   - A `TOKEN_HINTS` entry may carry an optional `suffix`, rendered after the token, for
     subdomain tokens (`<b>brennancenter</b>.applytojob.com`,
     `<b>offdutymanagement</b>.bamboohr.com/careers`), and an optional `note`, for
@@ -541,9 +540,9 @@ behaviour described in the rest of this section are unchanged, except for these 
   account is only in the slide-in menu, so `.action-bar` holds just the search box.
 - **Card primary action:** "View details" is the card's violet primary button. It is the same
   element and handler (`.act.details`).
-- **Login and register:** both sit in a landing hero (`shared/ui/auth-hero.ts`) with the
-  email + password form as one bar. They use the same form logic, validation and banners.
-  The hero stats are product facts only.
+- **Login and register:** one card, `features/landing/auth-modal.ts`, opened on the matching
+  tab. It is also the landing page's dialog. The old hero (`auth-hero.ts`) was removed
+  2026-12-12.
 - **Default theme:** still follows the OS until the user toggles (user decision). Both
   themes are violet.
 

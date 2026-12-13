@@ -44,10 +44,10 @@ import { SkeletonLines } from '../ui/skeleton-lines';
         } @else if (store.isEmpty()) {
           <p class="panel-empty">
             @if (catalog.curated()) {
-              You're not watching any boards yet. Pick from the companies Jobx already reads — each
+              You're not watching any boards yet. Pick from the companies JobX already reads — each
               one is a feed you see before the aggregators do.
             } @else {
-              You're not watching any boards yet. Jobx only sees companies you add — each one is a
+              You're not watching any boards yet. JobX only sees companies you add — each one is a
               feed you read before the aggregators do.
             }
           </p>

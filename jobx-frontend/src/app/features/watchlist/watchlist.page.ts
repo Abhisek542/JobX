@@ -29,7 +29,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
     <main class="main">
       <app-action-bar
         title="Watchlist"
-        subtitle="Jobx reads each company's own ATS board directly — no scraping, no aggregators."
+        subtitle="JobX reads each company's own careers board directly — no scraping, no aggregators."
       />
 
       @if (store.error(); as error) {
@@ -47,7 +47,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
         <app-empty-state
           icon="star"
           heading="Add your first company"
-          body="Nothing is watched yet. Add a company and Jobx polls its careers board every 30 minutes, scoring each new posting against your keywords."
+          body="Nothing is watched yet. Add a company and JobX checks its careers board every 30 minutes, scoring each new posting against your keywords."
         >
           <button class="btn btn-primary" type="button" (click)="ui.openAddCompany()">
             {{ catalog.addLabel() }}
@@ -80,8 +80,7 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
         <section class="page-section">
           <h2>Watched boards</h2>
           <p class="lede">
-            Counts above are computed here from each board's real last-check status — the API
-            returns no health value of its own.
+            The counts above come from each board's most recent check.
           </p>
 
           <div class="wl-list">
@@ -199,8 +198,8 @@ import { SkeletonLines } from '../../shared/ui/skeleton-lines';
         <div class="note">
           <app-icon name="info" size="sm" />
           <div>
-            A board marked <b>Refresh issue</b> means the last attempt failed — Jobx keeps retrying
-            on the normal cycle. A board on a platform Jobx can't read is marked <b>unsupported</b>
+            A board marked <b>Refresh issue</b> means the last attempt failed — JobX keeps retrying
+            on the normal cycle. A board on a platform JobX can't read is marked <b>unsupported</b>
             instead of pretending to watch it.
           </div>
         </div>

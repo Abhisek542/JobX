@@ -61,7 +61,7 @@ import { Sidebar } from './sidebar';
 
       <div class="nav-scrim" [class.open]="ui.mobileNavOpen()" (click)="closeNav()"></div>
 
-      <div class="mobile-bar">
+      <header class="mobile-bar">
         <button
           class="btn btn-ghost btn-icon nav-toggle"
           type="button"
@@ -91,7 +91,7 @@ import { Sidebar } from './sidebar';
         >
           <app-icon name="plus" size="sm" />
         </button>
-      </div>
+      </header>
 
       <router-outlet />
     </div>

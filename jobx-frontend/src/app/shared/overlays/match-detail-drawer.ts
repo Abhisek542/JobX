@@ -57,7 +57,8 @@ const STATUS_LABEL: Record<MatchStatus, string> = {
         </button>
       </div>
 
-      <div class="drawer-body">
+      <!-- Focusable so the arrow keys can scroll it: it holds no controls of its own. -->
+      <div class="drawer-body" tabindex="0" role="region" aria-label="Job details">
         <div class="dsec">
           <h4>Match score</h4>
           <div class="score-line">
@@ -118,17 +119,15 @@ const STATUS_LABEL: Record<MatchStatus, string> = {
             <span>Location</span><b>{{ locationText() }}</b>
           </div>
           <div class="kv">
-            <span>Found by Jobx</span><b [title]="absolute()">{{ found() }}</b>
+            <span>Found by JobX</span><b [title]="absolute()">{{ found() }}</b>
           </div>
-          <div class="kv"><span>Match ID</span><b class="mono">{{ match().id }}</b></div>
         </div>
 
         <div class="note">
           <app-icon name="info" size="sm" />
           <div>
-            The full description and the employer's own posting date aren't shown here —
-            <code>GET /matches</code> doesn't return them and there is no detail endpoint yet. The
-            apply link opens the real posting.
+            The full description and the employer's posting date aren't shown here. Open the posting
+            to read them.
           </div>
         </div>
       </div>

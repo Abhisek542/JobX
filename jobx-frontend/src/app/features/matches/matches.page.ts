@@ -15,7 +15,7 @@ import { ActionBar } from '../../shared/layout/action-bar';
       <app-action-bar
         [search]="true"
         title="Matches"
-        subtitle="Every role Jobx has scored for you, newest checks included."
+        subtitle="Every role JobX has scored for you, newest checks included."
       />
       <app-match-feed />
     </main>

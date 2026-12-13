@@ -5,6 +5,9 @@ export type Theme = 'light' | 'dark';
 
 const THEME_KEY = 'jobx-theme';
 
+/** The phone browser's own bar. A meta tag can't read a token: keep equal to --bg. */
+const THEME_COLOR: Record<Theme, string> = { light: '#f5f4fb', dark: '#080b17' };
+
 /**
  * Light + dark, toggled from the action bar, persisted per device
  * (uiux_plan.md §3). No backend field is needed — and the choice defaults to
@@ -33,6 +36,9 @@ export class ThemeService {
 
   private apply(theme: Theme): void {
     document.documentElement.dataset['theme'] = theme;
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', THEME_COLOR[theme]);
   }
 }
 
