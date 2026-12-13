@@ -184,6 +184,16 @@ a {
   outline: none;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
+/* The text-field box above must not apply to checkboxes: in WebKit it shrinks a
+   ticked one to zero width. */
+.field input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--brand);
+}
 .field input:focus,
 .field select:focus,
 .field textarea:focus {
