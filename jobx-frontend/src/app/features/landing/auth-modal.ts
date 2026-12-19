@@ -1,5 +1,6 @@
 import {
   ChangeDetectionStrategy,
+  DestroyRef,
   Component,
   ElementRef,
   NgZone,
@@ -11,7 +12,10 @@ import {
 import { Router } from '@angular/router';
 import { AppError } from '../../core/models/api-error.model';
 import { AuthStore } from '../../core/services/auth.store';
-import { GoogleIdentityService } from '../../core/services/google-identity.service';
+import {
+  GoogleIdentityService,
+  googleButtonWidth,
+} from '../../core/services/google-identity.service';
 import { safeNext } from '../../core/util/redirect';
 import { Icon } from '../../shared/ui/icon';
 import { READABLE_BOARDS } from './landing-data';
@@ -94,6 +98,7 @@ export class AuthModal {
   private readonly google = inject(GoogleIdentityService);
   private readonly router = inject(Router);
   private readonly zone = inject(NgZone);
+  private readonly destroyRef = inject(DestroyRef);
 
   /** Route mode opens this dialog as a standalone page instead of a modal trigger. */
   readonly pageMode = input(false);
@@ -109,7 +114,12 @@ export class AuthModal {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
 
+  /** Width the Google button was last drawn at; null until it has been drawn. */
+  private renderedWidth: number | null = null;
+  private resizeTimer: ReturnType<typeof setTimeout> | undefined;
+
   ngAfterViewInit(): void {
+    this.redrawOnResize();
     if (this.pageMode()) this.open(this.initialMode());
   }
 
@@ -143,19 +153,43 @@ export class AuthModal {
       this.error.set('Google sign-in is not set up on this JobX build yet.');
       return;
     }
+    const host = this.googleButton().nativeElement;
     try {
+      this.renderedWidth = googleButtonWidth(host.clientWidth);
       await this.google.renderButton(
-        this.googleButton().nativeElement,
+        host,
         this.mode() === 'login' ? 'signin_with' : 'signup_with',
         // GIS calls back from outside Angular; re-enter so signals and
         // navigation run as usual.
         (idToken) => this.zone.run(() => this.signIn(idToken)),
       );
     } catch {
+      this.renderedWidth = null;
       this.error.set(
         "Couldn't load Google sign-in. Check your connection or ad blocker, then reload.",
       );
     }
+  }
+
+  /**
+   * GIS draws its button at a fixed pixel width. When the card's column changes
+   * width (a phone rotates, a window is resized), draw it again so it still
+   * fills the column and never overflows the card.
+   */
+  private redrawOnResize(): void {
+    if (typeof ResizeObserver === 'undefined') return;
+    const host = this.googleButton().nativeElement;
+    const observer = new ResizeObserver(() => {
+      if (this.renderedWidth === null || this.busy() || !this.dialog().nativeElement.open) return;
+      if (googleButtonWidth(host.clientWidth) === this.renderedWidth) return;
+      clearTimeout(this.resizeTimer);
+      this.resizeTimer = setTimeout(() => void this.renderGoogleButton(), 150);
+    });
+    observer.observe(host);
+    this.destroyRef.onDestroy(() => {
+      observer.disconnect();
+      clearTimeout(this.resizeTimer);
+    });
   }
 
   private signIn(idToken: string): void {

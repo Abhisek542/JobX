@@ -24,6 +24,19 @@ declare global {
 
 export type GoogleButtonText = 'signin_with' | 'signup_with' | 'continue_with';
 
+/** GIS accepts button widths from 200 to 400 px. */
+const GIS_MIN_WIDTH = 200;
+const GIS_MAX_WIDTH = 400;
+
+/**
+ * The button fills its host, so it lines up with the card's text column at any
+ * screen size. GIS draws at a fixed pixel width, so callers re-render when the
+ * host's width changes (see AuthModal).
+ */
+export function googleButtonWidth(hostWidth: number): number {
+  return Math.round(Math.min(GIS_MAX_WIDTH, Math.max(GIS_MIN_WIDTH, hostWidth || 320)));
+}
+
 /**
  * Google Identity Services (new-features-plan.md §1.3). Loads Google's script
  * once, on first use rather than at boot, and renders Google's own button.
@@ -59,7 +72,7 @@ export class GoogleIdentityService {
       shape: 'pill',
       text,
       logo_alignment: 'left',
-      width: Math.min(360, Math.max(220, host.clientWidth || 320)),
+      width: googleButtonWidth(host.clientWidth),
     });
   }
 

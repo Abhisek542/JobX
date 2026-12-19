@@ -1355,6 +1355,7 @@
     margin: 0;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     max-width: none;
     max-height: none;
     background: var(--scrim);
@@ -1380,6 +1381,9 @@
   .lp-card {
     width: 440px;
     max-width: 100%;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 20px;
@@ -1454,12 +1458,29 @@
       border: 1px solid color-mix(in srgb, var(--lp-bad) 30%, transparent);
     }
   }
-  /* Google's own button (rendered by GIS into .lp-google), centred. */
+  /* Google's own button (rendered by GIS into .lp-google). It is drawn at the
+     host's width (googleButtonWidth), so it lines up with the card's text. */
   .lp-google {
     min-height: 44px;
     display: flex;
     justify-content: center;
     align-items: center;
+    /* Until GIS has drawn the button: a placeholder pill of the same size, so
+       nothing jumps and the card doesn't look empty while Google's script loads. */
+    &:empty::before {
+      content: '';
+      width: 100%;
+      max-width: 400px;
+      height: 40px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      animation: lp-skeleton 1.4s ease-in-out infinite;
+    }
+    /* GIS's iframe document is light; under a dark page scheme the browser paints
+       it an opaque white backdrop (a white box around the pill). Matching the
+       scheme here keeps the iframe transparent in both themes. */
+    color-scheme: light;
     &[aria-busy='true'] {
       opacity: 0.6;
       pointer-events: none;
@@ -1593,6 +1614,37 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
+  /* Sign-in card on phones: less chrome around the card so the text column and
+     Google's button get the width (a 320px screen went from a 226px column to 256px). */
+  @media (max-width: 480px) {
+    .lp-modal {
+      padding: 12px;
+    }
+    .lp-card {
+      max-height: calc(100dvh - 24px);
+      padding: 22px 18px 18px;
+      gap: 16px;
+      border-radius: 18px;
+      h2 {
+        font-size: 23px;
+      }
+    }
+    .lp-sub {
+      font-size: 14px;
+    }
+  }
+  /* Short screens (a phone held sideways): keep the button above the fold by
+     dropping the board list, which is only decoration here. */
+  @media (max-height: 520px) {
+    .lp-card {
+      gap: 12px;
+      padding-top: 18px;
+      padding-bottom: 16px;
+    }
+    .lp-boards {
+      display: none;
+    }
+  }
   /* Log in must stay reachable; the theme follows the device by default. */
   @media (max-width: 350px) {
     .lp-theme-btn {
@@ -1653,6 +1705,11 @@
   50% {
     transform: scale(1.06);
     opacity: 0.6;
+  }
+}
+@keyframes lp-skeleton {
+  50% {
+    opacity: 0.45;
   }
 }
 @keyframes lp-fade {
