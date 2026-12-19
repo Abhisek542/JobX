@@ -28,7 +28,7 @@ import java.util.Set;
  * isn't initialised this early, so the message lives in the exception; Spring
  * prints it as the startup failure.
  *
- * R1 (the profile rule) runs everywhere. R2–R10 run only under 'prod'; dev
+ * R1 (the profile rule) runs everywhere. R2–R11 run only under 'prod'; dev
  * keeps its committed local fallbacks (application-dev.yml).
  *
  * JwtService's own blank/dev-secret check stays as a second net.
@@ -47,6 +47,7 @@ public class ProdConfigValidator implements EnvironmentPostProcessor, Ordered {
     static final Set<String> QUIET_LOG_LEVELS = Set.of("INFO", "WARN", "ERROR", "OFF");
     /** require, or anything stricter. A weaker mode (disable/allow/prefer) can silently go plaintext. */
     static final Set<String> SSL_MODES = Set.of("require", "verify-ca", "verify-full");
+    static final String GOOGLE_CLIENT_ID_SUFFIX = ".apps.googleusercontent.com";
 
     /**
      * After ConfigDataEnvironmentPostProcessor (HIGHEST_PRECEDENCE + 10), which
@@ -123,6 +124,16 @@ public class ProdConfigValidator implements EnvironmentPostProcessor, Ordered {
         String details = prop(env, "management.endpoint.health.show-details");
         if (details == null || !"never".equalsIgnoreCase(details.trim())) {
             failures.add("R10: management.endpoint.health.show-details must be 'never'; got " + describe(details));
+        }
+
+        // R11 — Google-only sign-in (new-features-plan.md §1.2): without a
+        // client id nobody can sign in at all.
+        String googleClientId = prop(env, "jobx.auth.google.client-id");
+        if (isBlank(googleClientId)) {
+            failures.add("R11: Google OAuth client id is not set (JOBX_GOOGLE_CLIENT_ID)");
+        } else if (!googleClientId.trim().endsWith(GOOGLE_CLIENT_ID_SUFFIX)) {
+            failures.add("R11: Google OAuth client id must end with " + GOOGLE_CLIENT_ID_SUFFIX
+                    + " (JOBX_GOOGLE_CLIENT_ID)");
         }
 
         return failures;

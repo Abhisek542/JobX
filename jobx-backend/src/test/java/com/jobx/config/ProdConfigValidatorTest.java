@@ -9,7 +9,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * ProdConfigValidator rules R1–R10 (production-deployment.md §3), against a
+ * ProdConfigValidator rules R1–R11 (production-deployment.md §3), against a
  * MockEnvironment — no Spring context, same as the rest of the suite.
  */
 class ProdConfigValidatorTest {
@@ -32,6 +32,7 @@ class ProdConfigValidatorTest {
         env.setProperty("logging.level.com.jobx", "INFO");
         env.setProperty("management.endpoints.web.exposure.include", "health");
         env.setProperty("management.endpoint.health.show-details", "never");
+        env.setProperty("jobx.auth.google.client-id", "123456789-abc.apps.googleusercontent.com");
         return env;
     }
 
@@ -287,6 +288,30 @@ class ProdConfigValidatorTest {
         assertOnly("R10", env);
     }
 
+    // ---- R11 ----
+
+    @Test
+    void r11MissingGoogleClientIdRefuses() {
+        MockEnvironment env = prod();
+        env.setProperty("jobx.auth.google.client-id", "");
+        assertOnly("R11", env);
+    }
+
+    @Test
+    void r11MalformedGoogleClientIdRefuses() {
+        MockEnvironment env = prod();
+        env.setProperty("jobx.auth.google.client-id", "GOCSPX-this-is-a-client-secret");
+        assertOnly("R11", env);
+    }
+
+    @Test
+    void r11DoesNotApplyInDev() {
+        MockEnvironment env = prod();
+        env.setActiveProfiles("dev");
+        env.setProperty("jobx.auth.google.client-id", "");
+        assertEquals(List.of(), check(env));
+    }
+
     // ---- reporting ----
 
     @Test
@@ -308,12 +333,12 @@ class ProdConfigValidatorTest {
         IllegalStateException e = assertThrows(IllegalStateException.class,
                 () -> new ProdConfigValidator().postProcessEnvironment(env, null));
 
-        for (String rule : List.of("R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10")) {
+        for (String rule : List.of("R2", "R3", "R4", "R5", "R6", "R7", "R8", "R9", "R10", "R11")) {
             assertTrue(e.getMessage().contains("- " + rule + ":"), () -> rule + " missing from:\n" + e.getMessage());
         }
-        // username + password for R3, exposure + details for R10
-        assertEquals(11, check(env).size());
-        assertTrue(e.getMessage().startsWith("Refusing to start: 11 configuration problems:"));
+        // username + password for R3, exposure + details for R10, no Google client id for R11
+        assertEquals(12, check(env).size());
+        assertTrue(e.getMessage().startsWith("Refusing to start: 12 configuration problems:"));
     }
 
     @Test

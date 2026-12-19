@@ -48,7 +48,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * A path prefix and what it costs to be over budget on it.
      *
      * {@code sharedAcrossPaths} decides what one window covers. Auth keeps a
-     * window per path, so exhausting login leaves register usable. Resolution
+     * window per path, so exhausting sign-in leaves logout usable. Resolution
      * shares one window across everything under its prefix: the typeahead-pick
      * preview is {@code /watchlist/resolve/catalog/{companyId}}, and a window per
      * path would hand every company id a fresh budget of live ATS calls.

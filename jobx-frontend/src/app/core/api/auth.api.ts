@@ -2,21 +2,20 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { API_BASE_URL } from './api-base';
-import { AuthResponse, LoginRequest, RegisterRequest } from '../models/auth.model';
+import { AuthResponse, GoogleSignInRequest } from '../models/auth.model';
 
 @Injectable({ providedIn: 'root' })
 export class AuthApi {
   private readonly http = inject(HttpClient);
   private readonly base = inject(API_BASE_URL);
 
-  /** 201 · 409 email taken · 400 fieldErrors · 429 (rate limiter is per IP). */
-  register(request: RegisterRequest): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${this.base}/auth/register`, request);
-  }
-
-  /** 200 · 401 invalid credentials · 429. */
-  login(request: LoginRequest): Observable<AuthResponse> {
-    return this.http.post<AuthResponse>(`${this.base}/auth/login`, request);
+  /**
+   * Google-only sign-in (and sign-up on first use). 200 · 401 token refused or
+   * Google email unverified · 409 email belongs to another account · 429 (per IP)
+   * · 503 Google sign-in not configured / Google unreachable.
+   */
+  google(request: GoogleSignInRequest): Observable<AuthResponse> {
+    return this.http.post<AuthResponse>(`${this.base}/auth/google`, request);
   }
 
   /**

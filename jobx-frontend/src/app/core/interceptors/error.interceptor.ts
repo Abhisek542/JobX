@@ -22,8 +22,8 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
       const error = toAppError(raw);
 
-      // A 401 from /auth/login or /auth/register is "wrong credentials", not an
-      // expired session — leave those to the form to display.
+      // A 401 from /auth/google is "Google sign-in refused", not an expired
+      // session — leave it to the sign-in card to display.
       const isAuthCall = req.url.includes('/auth/');
       if (error.status === 401 && !isAuthCall) {
         auth.clear();

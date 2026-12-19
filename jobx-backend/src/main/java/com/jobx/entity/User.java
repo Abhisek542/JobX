@@ -20,9 +20,13 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
-    // Standard BCrypt hash — never plaintext per CLAUDE.md
-    @Column(name = "password_hash", nullable = false)
-    private String passwordHash;
+    /**
+     * Google's stable account id (the ID token's {@code sub}), V19. This, not
+     * the email, is what identifies the user: the email is refreshed from the
+     * token on every sign-in.
+     */
+    @Column(name = "google_sub", nullable = false, unique = true, updatable = false)
+    private String googleSub;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

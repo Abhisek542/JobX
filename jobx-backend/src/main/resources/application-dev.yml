@@ -13,6 +13,10 @@ jobx:
     # Keep in sync with JwtService.DEV_ONLY_SECRET, which refuses this value
     # outside the 'dev' profile.
     secret: ${JOBX_JWT_SECRET:dev-only-insecure-secret-change-me-please-32bytes}
+  auth:
+    google:
+      # Public OAuth Web client id (not a secret); same value as environment.ts.
+      client-id: ${JOBX_GOOGLE_CLIENT_ID:636625194620-1okvmffgrp68geah49o071283a9n2lh5.apps.googleusercontent.com}
 
 management:
   endpoint:

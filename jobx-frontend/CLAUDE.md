@@ -540,9 +540,11 @@ behaviour described in the rest of this section are unchanged, except for these 
   account is only in the slide-in menu, so `.action-bar` holds just the search box.
 - **Card primary action:** "View details" is the card's violet primary button. It is the same
   element and handler (`.act.details`).
-- **Login and register:** one card, `features/landing/auth-modal.ts`, opened on the matching
-  tab. It is also the landing page's dialog. The old hero (`auth-hero.ts`) was removed
-  2026-12-12.
+- **Sign-in (since 2026-12-19, new-features-plan.md PR 1):** Google only. `/login`,
+  `/register` and the landing page open the same card (`features/landing/auth-modal.ts`)
+  with Google's own GIS button (`core/services/google-identity.service.ts`, client id in
+  `environment*.ts` `googleClientId`). `/register` only changes the copy ("Sign up with
+  Google"); the first sign-in creates the account. There are no password forms.
 - **Default theme:** still follows the OS until the user toggles (user decision). Both
   themes are violet.
 

@@ -16,6 +16,8 @@ import java.util.UUID;
 public interface UserRepository extends JpaRepository<User, UUID> {
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByGoogleSub(String googleSub);
+
     /**
      * POST /auth/logout. A targeted update rather than save(principal): the
      * principal is a detached entity, and merging it whole could write back

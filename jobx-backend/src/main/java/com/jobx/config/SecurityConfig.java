@@ -13,8 +13,6 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
@@ -59,14 +57,14 @@ public class SecurityConfig {
     }
 
     @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
-    }
-
-    @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+        // /auth/** is POST /auth/google (sign-in) and /auth/logout, which
+        // handles an anonymous caller itself. Keeping the whole prefix open is
+        // also what makes the removed /auth/register and /auth/login answer 404
+        // instead of the anonymous unknown-path 401.
+        //
         // /error must stay open too: a ResponseStatusException (e.g. 409 on
-        // duplicate register) triggers an internal forward to /error, and
+        // an email clash) triggers an internal forward to /error, and
         // without this, AuthorizationFilter denies that forward for anonymous
         // callers and the entry point below overwrites the real status/body
         // with a generic 401. (GlobalExceptionHandler now catches most of these

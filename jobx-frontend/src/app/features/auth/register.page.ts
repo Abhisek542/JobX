@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { AuthModal } from '../landing/auth-modal';
 
-/** The same card as /login (see LoginPage), opened on its Create account tab. */
+/** The same card as /login (see LoginPage), with the create-account copy. */
 @Component({
   selector: 'app-register-page',
   changeDetection: ChangeDetectionStrategy.OnPush,

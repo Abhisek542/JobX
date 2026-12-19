@@ -1,12 +1,13 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import { AuthApi } from '../api/auth.api';
-import { AuthResponse, LoginRequest, RegisterRequest, Session } from '../models/auth.model';
+import { AuthResponse, Session } from '../models/auth.model';
 import { FeedStore } from '../../features/dashboard/feed.store';
 import { displayName, initials } from '../util/identity';
 import { readStorage, removeStorage, writeStorage } from '../util/storage';
 import { CatalogStore } from './catalog.store';
 import { FilterProfileStore } from './filter-profile.store';
+import { GoogleIdentityService } from './google-identity.service';
 import { ToastService } from './toast.service';
 import { UiStore } from './ui.store';
 import { WatchlistStore } from './watchlist.store';
@@ -22,6 +23,7 @@ const SESSION_KEY = 'jobx-session';
 @Injectable({ providedIn: 'root' })
 export class AuthStore {
   private readonly api = inject(AuthApi);
+  private readonly google = inject(GoogleIdentityService);
   private readonly session = signal<Session | null>(restore());
 
   // Per-user state that must not outlive the session. None of these inject
@@ -43,12 +45,12 @@ export class AuthStore {
   readonly name = computed(() => displayName(this.email()));
   readonly initials = computed(() => initials(this.email()));
 
-  login(request: LoginRequest): Observable<AuthResponse> {
-    return this.api.login(request).pipe(tap((response) => this.accept(response)));
-  }
-
-  register(request: RegisterRequest): Observable<AuthResponse> {
-    return this.api.register(request).pipe(tap((response) => this.accept(response)));
+  /**
+   * Trades Google's ID token for a JobX session. A first sign-in creates the
+   * account server-side, so there is no separate register call.
+   */
+  signInWithGoogle(idToken: string): Observable<AuthResponse> {
+    return this.api.google({ idToken }).pipe(tap((response) => this.accept(response)));
   }
 
   /**
@@ -61,6 +63,7 @@ export class AuthStore {
     if (token) {
       this.api.logout(token).subscribe({ error: () => undefined });
     }
+    this.google.disableAutoSelect();
     this.clear();
   }
 
