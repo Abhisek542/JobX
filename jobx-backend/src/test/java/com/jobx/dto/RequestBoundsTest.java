@@ -16,15 +16,10 @@ class RequestBoundsTest {
     private final Validator validator = Validation.buildDefaultValidatorFactory().getValidator();
 
     @Test
-    void registerPasswordIsCappedAtBcryptsLimit() {
-        assertThat(validator.validate(new RegisterRequest("a@b.co", "x".repeat(72)))).isEmpty();
-        assertThat(validator.validate(new RegisterRequest("a@b.co", "x".repeat(73)))).isNotEmpty();
-    }
-
-    @Test
-    void loginPasswordIsBounded() {
-        assertThat(validator.validate(new LoginRequest("a@b.co", "x".repeat(128)))).isEmpty();
-        assertThat(validator.validate(new LoginRequest("a@b.co", "x".repeat(129)))).isNotEmpty();
+    void googleIdTokenIsBounded() {
+        assertThat(validator.validate(new GoogleSignInRequest("x".repeat(4096)))).isEmpty();
+        assertThat(validator.validate(new GoogleSignInRequest("x".repeat(4097)))).isNotEmpty();
+        assertThat(validator.validate(new GoogleSignInRequest(" "))).isNotEmpty();
     }
 
     @Test

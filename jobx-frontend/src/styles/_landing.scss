@@ -1433,28 +1433,6 @@
       color: var(--text);
     }
   }
-  .lp-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    background: var(--sunk);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 4px;
-    button {
-      height: 38px;
-      border: 0;
-      border-radius: 9px;
-      background: transparent;
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 13.5px;
-      &[aria-selected='true'] {
-        background: var(--panel);
-        color: var(--text);
-        box-shadow: var(--sh-2);
-      }
-    }
-  }
   .lp-sub {
     margin: 6px 0 0;
     font-size: 14px;
@@ -1476,108 +1454,29 @@
       border: 1px solid color-mix(in srgb, var(--lp-bad) 30%, transparent);
     }
   }
-  .lp-form {
+  /* Google's own button (rendered by GIS into .lp-google), centred. */
+  .lp-google {
+    min-height: 44px;
     display: flex;
-    flex-direction: column;
-    gap: 14px;
-    margin: 0;
-  }
-  .lp-fld {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    label {
-      font-size: 13px;
-      font-weight: 600;
-    }
-  }
-  .lp-box {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 48px;
-    padding: 0 6px 0 14px;
-    background: var(--sunk);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    color: var(--faint);
-    transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
-    &:focus-within {
-      border-color: var(--brand);
-      box-shadow: var(--ring);
-    }
-    &.invalid {
-      border-color: var(--lp-bad);
-      color: var(--lp-bad);
-    }
-    input {
-      flex: 1;
-      min-width: 0;
-      border: 0;
-      outline: 0;
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      font-size: 14.5px;
-      &::placeholder {
-        color: var(--faint);
-      }
-      &:focus-visible {
-        box-shadow: none;
-      }
-    }
-  }
-  .lp-eye {
-    width: 36px;
-    height: 36px;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--faint);
-    display: grid;
-    place-items: center;
-    &:hover {
-      color: var(--text);
-    }
-  }
-  .lp-ferr {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--lp-bad);
-  }
-  .lp-submit {
-    height: 50px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--brand-grad);
-    color: var(--on-brand);
-    font-weight: 650;
-    font-size: 15px;
-    display: flex;
-    align-items: center;
     justify-content: center;
-    gap: 8px;
-    box-shadow: var(--btn-glow);
-    &:disabled {
-      opacity: 0.7;
-      cursor: progress;
+    align-items: center;
+    &[aria-busy='true'] {
+      opacity: 0.6;
+      pointer-events: none;
     }
   }
-  .lp-alt {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  .lp-wait {
+    text-align: center;
     font-size: 13.5px;
     color: var(--muted);
-    button {
-      background: none;
-      border: 0;
-      color: var(--brand);
-      font-weight: 600;
-      padding: 8px 0;
-    }
+    margin: -6px 0 0;
+  }
+  .lp-note {
+    margin: 0;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
   }
   .lp-boards {
     display: flex;
@@ -1701,14 +1600,9 @@
     }
   }
   @media (pointer: coarse) {
-    .lp-x,
-    .lp-eye {
+    .lp-x {
       width: 44px;
       height: 44px;
-    }
-    .lp-tabs button,
-    .lp-alt button {
-      min-height: 44px;
     }
     .lp-chip button {
       position: relative;

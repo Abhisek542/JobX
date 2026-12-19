@@ -8,14 +8,9 @@ export interface AuthResponse {
   email: string;
 }
 
-export interface LoginRequest {
-  email: string;
-  password: string;
-}
-
-export interface RegisterRequest {
-  email: string;
-  password: string;
+/** POST /auth/google. `idToken` is the credential Google Identity Services returns. */
+export interface GoogleSignInRequest {
+  idToken: string;
 }
 
 /** What we keep in localStorage between reloads. */

@@ -19,7 +19,7 @@ class RequestSizeLimitFilterTest {
 
     @Test
     void declaredOversizedBodyIs413AndNeverReachesTheChain() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/register");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/logout");
         request.setContent(new byte[11]);
         MockHttpServletResponse response = new MockHttpServletResponse();
         MockFilterChain chain = new MockFilterChain();
@@ -33,7 +33,7 @@ class RequestSizeLimitFilterTest {
 
     @Test
     void bodyAtTheCapPassesThroughReadable() throws Exception {
-        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/login");
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/google");
         request.setContent(new byte[10]);
         byte[][] seen = new byte[1][];
         FilterChain chain = (req, res) -> seen[0] = req.getInputStream().readAllBytes();

@@ -4,13 +4,19 @@ import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { GoogleIdentityService } from '../../core/services/google-identity.service';
 import { LoginPage } from './login.page';
 import { RegisterPage } from './register.page';
 
-/** docs/ui-audit.md L2: /login and /register are one card, opened on different tabs. */
+/**
+ * docs/ui-audit.md L2: /login and /register are one card. Since PR 1
+ * (new-features-plan.md) that card is Google-only: the two routes differ only in
+ * copy, and the Google button's ID token goes to POST /auth/google.
+ */
 describe('sign-in and create-account pages', () => {
   const proto = HTMLDialogElement.prototype;
   const original = { showModal: proto.showModal, close: proto.close };
+  let renderButton: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     // jsdom has no modal dialogs.
@@ -20,12 +26,25 @@ describe('sign-in and create-account pages', () => {
     proto.close = function () {
       this.open = false;
     };
+    renderButton = vi.fn().mockResolvedValue(undefined);
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        // The real service loads Google's script; the card only needs the hook.
+        {
+          provide: GoogleIdentityService,
+          useValue: { configured: true, renderButton, disableAutoSelect: vi.fn() },
+        },
+      ],
     });
   });
 
-  afterEach(() => Object.assign(proto, original));
+  afterEach(() => {
+    Object.assign(proto, original);
+    localStorage.clear();
+  });
 
   function open(page: Type<unknown>) {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
@@ -35,35 +54,48 @@ describe('sign-in and create-account pages', () => {
     return { fixture, root, navigate, dialog: root.querySelector('dialog')! };
   }
 
-  const tab = (root: HTMLElement) =>
-    root.querySelector('[role=tab][aria-selected=true]')!.textContent!.trim();
+  const heading = (root: HTMLElement) => root.querySelector('#lpModalTitle')!.textContent!.trim();
 
-  it('each opens on its own tab', async () => {
+  it('each opens with its own copy and Google button text, and no password field', async () => {
     const login = open(LoginPage);
     await login.fixture.whenStable();
-    expect(tab(login.root)).toBe('Sign in');
+    expect(heading(login.root)).toBe('Welcome back to JobX');
+    expect(renderButton).toHaveBeenLastCalledWith(
+      expect.any(HTMLElement),
+      'signin_with',
+      expect.any(Function),
+    );
+    expect(login.root.querySelector('input[type=password], form')).toBeNull();
 
     const register = open(RegisterPage);
     await register.fixture.whenStable();
-    expect(tab(register.root)).toBe('Create account');
-    expect(register.root.querySelector('#lpPass')!.getAttribute('maxlength')).toBe('72');
+    expect(heading(register.root)).toBe('Start your watchlist');
+    expect(renderButton).toHaveBeenLastCalledWith(
+      expect.any(HTMLElement),
+      'signup_with',
+      expect.any(Function),
+    );
   });
 
-  it('the create-account page registers, not signs in', async () => {
-    const { fixture, root } = open(RegisterPage);
+  it("Google's credential is sent to /auth/google, then the app opens", async () => {
+    const { fixture, navigate, dialog } = open(RegisterPage);
     await fixture.whenStable();
-    const fill = (id: string, value: string) => {
-      const input = root.querySelector<HTMLInputElement>(id)!;
-      input.value = value;
-      input.dispatchEvent(new Event('input'));
-    };
-    fill('#lpEmail', 'a@example.com');
-    fill('#lpPass', 'longenough');
-    root.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    const onCredential = renderButton.mock.calls.at(-1)![2] as (idToken: string) => void;
+    onCredential('google-id-token');
+
     const request = TestBed.inject(HttpTestingController).expectOne((r) =>
-      r.url.endsWith('/auth/register'),
+      r.url.endsWith('/auth/google'),
     );
-    expect(request.request.body).toEqual({ email: 'a@example.com', password: 'longenough' });
+    expect(request.request.body).toEqual({ idToken: 'google-id-token' });
+    request.flush({
+      token: 'jwt',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      userId: 'u1',
+      email: 'a@example.com',
+    });
+    await fixture.whenStable();
+    expect(dialog.open).toBe(false);
+    expect(navigate).toHaveBeenCalledWith('/dashboard');
   });
 
   it('Escape goes to the landing page; a click beside the card does nothing', async () => {

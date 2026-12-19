@@ -787,6 +787,30 @@ non-secret settings. Actuator exposes only `/actuator/health` (anonymous GET); i
 2.5 × `jobx.fetch.interval-ms` (startup grace of the same length). A new prod rule goes in
 `ProdConfigValidator.check` with a test in `ProdConfigValidatorTest`.
 
+**Google-only accounts (new-features-plan.md PR 1, built 2026-12-19, migration
+`V19__google_only_accounts.sql`).** Supersedes the password parts of "Phase 4 auth" and
+the security-audit notes above: there is no register, login, BCrypt or `PasswordEncoder`
+any more, and the "register returns 409" accepted risk is gone with them.
+- `POST /auth/google {idToken}` → the same `AuthResponse` JWT as before, so logout
+  (`tokens_valid_after`), `JwtAuthenticationFilter` and every route guard are unchanged.
+  `/auth/register` and `/auth/login` answer 404 (the `/auth/**` prefix stays open).
+- `security/GoogleTokenVerifier` checks `aud` = `jobx.auth.google.client-id`
+  (`JOBX_GOOGLE_CLIENT_ID`), `iss` ∈ Google's two spellings, time (5 min skew), then the
+  signature via the library's `GoogleIdTokenVerifier` (Google's keys, cached), then
+  `email_verified`. Claims are checked first so they're unit-tested with unsigned tokens
+  (`GoogleTokenVerifierTest`). 401 for any refusal, 503 when Google's keys can't be fetched
+  or no client id is set. The verify runs **before** the user transaction (BUG_REPORT #6).
+- `service/GoogleSignInService` finds the user by **`users.google_sub`**, never by email;
+  creates a USER on first sign-in; refreshes `email` from the token; 409 if another user
+  already has that email. ADMIN is still SQL-only.
+- V19 **deletes every user** (cascading watches, profiles, matches;
+  `unsupported_board_requests.user_id` → NULL), drops `password_hash`, adds
+  `google_sub TEXT NOT NULL UNIQUE`. Verified on a pg_dump copy of the dev DB: 21 users →
+  0, jobs/companies/unsupported requests kept. **Running this branch against the dev DB
+  wipes its users too.**
+- `UserDetailsServiceAutoConfiguration` is excluded (no "generated security password").
+- Prod rule **R11**: the client id must be set and end with `.apps.googleusercontent.com`.
+
 **CURRENT FOCUS (2026-09-06): nothing is mid-flight.** Add-company resolution is
 done and live-verified (above), as are the feed-reload fix, the six-day job TTL
 and the SmartRecruiters fetcher.
@@ -1282,7 +1306,7 @@ in v2. See Implementation status for those stories.
 ## Data model
 
 ```
-User            (id, email, password_hash, role, created_at)
+User            (id, email, google_sub, role, created_at, tokens_valid_after)   ← google_sub since V19
 FilterProfile   (id, user_id, keywords[], exclude_words[], exp_min, exp_max)
 Company         (id, ats_platform, board_token, display_name,        ← since V4
                  last_fetched_at, last_fetch_status, last_fetch_error,
@@ -1351,9 +1375,11 @@ behaviour described in the rest of this section are unchanged, except for these 
   same `FeedStore.query()`/`setQuery()`. The page title renders as a `.page-head` below the bar.
 - **Card primary action:** "View details" is the card's violet primary button. It is the same
   element and handler (`.act.details`).
-- **Login and register:** one card, `features/landing/auth-modal.ts`, opened on the matching
-  tab. It is also the landing page's dialog. The old hero (`auth-hero.ts`) was removed
-  2026-12-12.
+- **Sign-in (since 2026-12-19, new-features-plan.md PR 1):** Google only. `/login`,
+  `/register` and the landing page open the same card (`features/landing/auth-modal.ts`)
+  with Google's own GIS button (`core/services/google-identity.service.ts`, client id in
+  `environment*.ts` `googleClientId`). `/register` only changes the copy ("Sign up with
+  Google"); the first sign-in creates the account. There are no password forms.
 - **Default theme:** still follows the OS until the user toggles (user decision). Both
   themes are violet.
 
