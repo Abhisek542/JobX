@@ -84,6 +84,7 @@ prints it as the startup failure).
 | R8 | `spring.datasource.hikari.maximum-pool-size ≤ 5` | — |
 | R9 | `logging.level.com.jobx` is `INFO`, `WARN`, `ERROR` or `OFF` | — |
 | R10 | `management.endpoints.web.exposure.include` is exactly `health`; `management.endpoint.health.show-details` is `never` | — |
+| R11 | Google OAuth client id set and ends with `.apps.googleusercontent.com` (Google-only sign-in, `new-features-plan.md` §1) | `JOBX_GOOGLE_CLIENT_ID` |
 
 In **dev**: only R1 plus `@Validated` shape checks on `@ConfigurationProperties`
 (positive timeouts, non-empty lists, etc.). Local fallbacks in
@@ -198,12 +199,13 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
    | `JOBX_CORS_ORIGINS` | `https://job-x-ten.vercel.app` |
    | `JOBX_CRAWLER_RENDER` | `false` |
    | `JOBX_CATALOG_CURATED` | `true` |
+   | `JOBX_GOOGLE_CLIENT_ID` | the OAuth 2.0 **Web** client id (`….apps.googleusercontent.com`) from Google Cloud Console → APIs & Services → Credentials. Authorized JavaScript origins: `https://job-x-ten.vercel.app` and `http://localhost:4200`; no redirect URIs. Public, not a secret; the same value goes in `jobx-frontend/src/environments/environment*.ts` (`googleClientId`). Before publishing the consent screen (Google Auth Platform → Audience → Publish app; in Testing only listed test users can sign in), fill Branding: home page `https://job-x-ten.vercel.app`, privacy policy `…/privacy`, terms of service `…/terms`, authorised domain `job-x-ten.vercel.app`. Leave the logo empty: uploading one requires Google's brand verification. |
 4. Create an API key (Account settings) → GitHub secret `RENDER_API_KEY`; service id (`srv-…`) → `RENDER_SERVICE_ID`.
 
 ### Vercel
 1. Import the repo; root directory `jobx-frontend`; framework Angular; output `dist/jobx-frontend/browser` (confirm against the actual build output).
 2. Git deploys of `main` are switched off in `jobx-frontend/vercel.json` (`git.deploymentEnabled.main: false`); previews on other branches stay on. Production ships only through `deploy.yml`.
-3. Domain is `job-x-ten.vercel.app` (`jobx` was taken; assigned 2026-12-06). If it ever changes, update `JOBX_CORS_ORIGINS` on Render and `WEB_URL` in `deploy.yml` together.
+3. Domain is `job-x-ten.vercel.app` (`jobx` was taken; assigned 2026-12-06). If it ever changes, update `JOBX_CORS_ORIGINS` on Render, `WEB_URL` in `deploy.yml` and the Google OAuth client's authorized JavaScript origins together.
 4. Token → `VERCEL_TOKEN`; `.vercel/project.json` (from `vercel link`) → `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
 
 ### GitHub
@@ -227,8 +229,9 @@ Do this after the first deploy is live, so it doesn't fail while there is nothin
 
 1. Actions → **Deploy to prod** → run on `main` → approve.
 2. Render logs: Flyway applies V1–V17 (or whatever is latest on the deployed SHA); no validator failure; scheduler starts.
+   - **V19 (Google-only accounts) deletes every user**, the admin included, with their watches, profiles and matches. Tell testers first. Right after a deploy that applies V19, do steps 4 and 5 again.
 3. `curl https://jobx-api-m0rn.onrender.com/actuator/health` → `{"status":"UP"}` (and nothing else).
-4. Open `https://job-x-ten.vercel.app`, register your account.
+4. Open `https://job-x-ten.vercel.app` and **sign in with Google** (that creates your account).
 5. **Promote yourself** in Supabase SQL editor:
    `UPDATE users SET role = 'ADMIN' WHERE email = '<your email>';` — takes effect on the next request (the role is re-read from the DB), no re-login needed.
 6. `POST /admin/fetch` with your token → jobs appear without waiting 30 min.
@@ -241,7 +244,7 @@ Do this after the first deploy is live, so it doesn't fail while there is nothin
 
 ## 7. Next phase (not in this plan)
 
-- RLS on all tables (new migration, V18+) + startup rule R11.
+- RLS on all tables (new migration) + startup rule R12.
 - Supabase Pro for backups (or nightly encrypted `pg_dump`).
 - Bigger Render tier → re-enable Chromium (lift R6), raise heap.
 - Custom domain (`environment.prod.ts`, `JOBX_CORS_ORIGINS`, deploy smoke URLs).

@@ -16,7 +16,6 @@ vi.mock('@angular/common/http', () => {
 });
 
 import { HttpErrorResponse } from '@angular/common/http';
-import { environment } from '../../../environments/environment';
 import { toAppError } from './error-mapping';
 
 /** One mapper, used everywhere — so it has to survive every shape the backend
@@ -56,7 +55,8 @@ describe('toAppError', () => {
     const error = toAppError(new HttpErrorResponse({ status: 0, error: new ProgressEvent('error') }));
     expect(error.isNetworkError).toBe(true);
     expect(error.code).toBe('network_unreachable');
-    expect(error.detail).toContain(environment.apiBase);
+    expect(error.detail).toContain("Can't reach JobX");
+    expect(error.detail).not.toContain('http');
   });
 
   it('falls back to honest copy when the body is not an ApiError', () => {
@@ -65,7 +65,7 @@ describe('toAppError', () => {
     );
     expect(html.status).toBe(502);
     expect(html.code).toBe('http_502');
-    expect(html.detail).toBe('The backend is unavailable right now.');
+    expect(html.detail).toBe('JobX is unavailable right now. Try again in a minute.');
 
     const empty = toAppError(new HttpErrorResponse({ status: 401, error: null }));
     expect(empty.detail).toBe('Your session has expired. Sign in again.');

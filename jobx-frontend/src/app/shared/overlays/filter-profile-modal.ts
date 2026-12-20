@@ -1,4 +1,14 @@
-import { ChangeDetectionStrategy, Component, inject, output, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  inject,
+  output,
+  signal,
+} from '@angular/core';
 import { AppError } from '../../core/models/api-error.model';
 import { WorkMode } from '../../core/models/filter-profile.model';
 import { FilterProfileStore } from '../../core/services/filter-profile.store';
@@ -22,13 +32,13 @@ import { OverlayShell } from './overlay-shell';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon, OverlayShell],
   template: `
-    <app-overlay label="Search preferences" (closed)="close()">
+    <app-overlay label="Search preferences" (closed)="requestClose()">
       <div class="modal-head">
         <div>
           <h3>Search preferences</h3>
           <p>These rules are the entire matching engine. Nothing hidden.</p>
         </div>
-        <button class="x-btn" type="button" aria-label="Close" (click)="close()">
+        <button class="x-btn" type="button" aria-label="Close" (click)="requestClose()">
           <app-icon name="x" />
         </button>
       </div>
@@ -117,7 +127,7 @@ import { OverlayShell } from './overlay-shell';
         <div class="note" style="margin:15px 0 15px">
           <app-icon name="info" size="sm" />
           <div>
-            Jobx tracks <b>roles in India</b> only. A role whose board doesn't say where it is
+            JobX tracks <b>roles in India</b> only. A role whose board doesn't say where it is
             still shows up, marked "Location not listed".
           </div>
         </div>
@@ -150,12 +160,26 @@ import { OverlayShell } from './overlay-shell';
         </fieldset>
       </div>
 
-      <div class="modal-foot">
-        <button class="btn btn-ghost" type="button" (click)="close()">Cancel</button>
-        <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="submit()">
-          {{ saving() ? 'Saving…' : 'Save preferences' }}
-        </button>
-      </div>
+      @if (confirmingDiscard()) {
+        <div class="modal-foot" role="group" aria-labelledby="pf-discard">
+          <p id="pf-discard" class="foot-ask">Discard your changes?</p>
+          <button class="btn btn-danger" type="button" (click)="close()">Discard</button>
+          <button
+            class="btn btn-primary keep-editing"
+            type="button"
+            (click)="confirmingDiscard.set(false)"
+          >
+            Keep editing
+          </button>
+        </div>
+      } @else {
+        <div class="modal-foot">
+          <button class="btn btn-ghost" type="button" (click)="close()">Cancel</button>
+          <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="submit()">
+            {{ saving() ? 'Saving…' : 'Save preferences' }}
+          </button>
+        </div>
+      }
     </app-overlay>
   `,
 })
@@ -180,6 +204,21 @@ export class FilterProfileModal {
   protected readonly formError = signal<string | null>(null);
   protected readonly keywordError = signal<string | null>(null);
   protected readonly rangeError = signal<string | null>(null);
+  protected readonly confirmingDiscard = signal(false);
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly draft = computed(() =>
+    JSON.stringify([
+      this.keywords(),
+      this.excludeWords(),
+      this.expMin(),
+      this.expMax(),
+      this.cities(),
+      [...this.workModes()].sort(),
+    ]),
+  );
+  private readonly original: string;
 
   constructor() {
     const profile = this.store.profile();
@@ -191,11 +230,29 @@ export class FilterProfileModal {
       this.cities.set((profile.cities ?? []).join(', '));
       this.workModes.set(profile.workModes ?? []);
     }
+    this.original = this.draft();
   }
 
   protected toggleMode(mode: WorkMode, on: boolean): void {
     this.workModes.update((modes) =>
       on ? [...new Set([...modes, mode])] : modes.filter((m) => m !== mode),
+    );
+  }
+
+  /**
+   * Backdrop, Escape and the corner X are easy to hit by accident, so with
+   * unsaved edits they ask first. Cancel is deliberate and closes straight away.
+   */
+  protected requestClose(): void {
+    if (this.saving()) return;
+    if (this.draft() === this.original) {
+      this.close();
+      return;
+    }
+    this.confirmingDiscard.set(true);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>('.keep-editing')?.focus(),
+      { injector: this.injector },
     );
   }
 
@@ -210,7 +267,7 @@ export class FilterProfileModal {
 
     const keywords = parseList(this.keywords());
     if (!keywords.length) {
-      this.keywordError.set('At least one keyword is required — matching is OR over this list.');
+      this.keywordError.set('Add at least one keyword. One is enough to start matching.');
       return;
     }
 

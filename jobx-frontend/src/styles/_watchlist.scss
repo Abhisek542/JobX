@@ -44,6 +44,9 @@
   padding: 1px 6px;
   border-radius: 4px;
   color: var(--text-2);
+  /* Workday and crawled boards have long, unbroken addresses. */
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 .wl-id .sub .bad {
   color: var(--bad);

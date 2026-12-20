@@ -24,7 +24,9 @@
   background: var(--chrome);
   border-right: 1px solid var(--line);
   padding: 24px 14px 16px;
-  overflow: hidden;
+  /* Scrolls on short screens (phone landscape), so Sign out stays reachable. */
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 .brand {
   display: flex;
@@ -106,6 +108,7 @@
 
 .side-foot {
   margin-top: auto;
+  padding-top: 16px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -220,13 +223,16 @@
 .app.nav-collapsed .nav-item span,
 .app.nav-collapsed .nav-item .count,
 .app.nav-collapsed .account-id,
-.app.nav-collapsed .account svg,
 .app.nav-collapsed .upsell,
 .app.nav-collapsed .collapse-btn span {
   display: none;
 }
 .app.nav-collapsed .account {
+  flex-direction: column;
   justify-content: center;
+}
+.app.nav-collapsed .account .x-btn {
+  margin-left: 0;
 }
 .app.nav-collapsed .collapse-btn {
   justify-content: center;
@@ -281,9 +287,19 @@ app-match-card {
   align-items: center;
   gap: 12px;
   margin-bottom: 22px;
+  /* The bar's room depends on the rail and the collapsed sidebar, not just the
+     window, so what it shows is decided by its own width. */
+  container: topbar / inline-size;
 }
 .action-bar .spacer {
   flex: 1;
+}
+/* With a search box, the box takes the free space; a spacer would halve it. */
+.top-search + .spacer {
+  display: none;
+}
+.top-search ~ .btn-icon {
+  margin-left: auto;
 }
 .top-search {
   position: relative;
@@ -309,6 +325,9 @@ app-match-card {
   font-size: 14px;
   outline: none;
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.top-search input:placeholder-shown {
+  text-overflow: ellipsis;
 }
 .top-search input::placeholder {
   color: var(--faint);
@@ -349,6 +368,20 @@ app-match-card {
   display: block;
   font-size: 11.5px;
   color: var(--faint);
+}
+.top-me .who {
+  max-width: 200px;
+}
+.top-me .nm,
+.top-me .em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Search matters more than repeating the account the sidebar already shows. */
+@container topbar (max-width: 900px) {
+  .top-me .who {
+    display: none;
+  }
 }
 
 .page-head {
@@ -444,20 +477,20 @@ app-match-card {
 @media (max-width: 1280px) {
   .app {
     grid-template-columns: var(--nav-w, 248px) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
   }
-  .rail {
-    grid-column: 1 / -1;
-    width: auto;
-    padding: 0 30px 56px;
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    align-items: start;
+  /* The rail drops under <main> (see _rail.scss); the sidebar stays beside both. */
+  .sidebar {
+    grid-row: 1 / span 2;
   }
 }
 
 @media (max-width: 900px) {
   .app {
-    grid-template-columns: 1fr;
+    --mobile-bar-h: calc(55px + max(10px, env(safe-area-inset-top)));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    align-content: start;
   }
   .sidebar {
     position: fixed;
@@ -465,14 +498,30 @@ app-match-card {
     left: 0;
     top: env(safe-area-inset-top);
     height: calc(100vh - env(safe-area-inset-top));
+    height: calc(100dvh - env(safe-area-inset-top));
     width: 264px;
     transform: translateX(-100%);
-    transition: transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1);
-    box-shadow: var(--sh-pop);
+    /* Off-screen is not enough: hidden keeps its links out of the Tab order.
+       The delay lets the slide-out finish first. */
+    visibility: hidden;
+    transition:
+      transform 0.24s cubic-bezier(0.2, 0.7, 0.3, 1),
+      visibility 0s 0.24s;
     background: var(--panel);
   }
   .sidebar.open {
     transform: none;
+    visibility: visible;
+    transition-delay: 0s;
+    /* Only while open: off-canvas, the shadow still bleeds onto the page edge. */
+    box-shadow: var(--sh-pop);
+  }
+  body:has(.sidebar.open) {
+    overflow: hidden;
+  }
+  /* A desktop-only preference; the menu is closed by its scrim or Escape. */
+  .collapse-btn {
+    display: none;
   }
   .nav-scrim.open {
     display: block;
@@ -488,26 +537,29 @@ app-match-card {
     position: sticky;
     top: 0;
     z-index: 50;
+    height: var(--mobile-bar-h);
     padding: max(10px, env(safe-area-inset-top)) 18px 10px;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
   }
   .mobile-bar .brand {
     padding: 0;
+    margin-right: auto;
     font-size: 20px;
   }
   .main {
     padding: 20px 18px 48px;
   }
-  .rail {
-    padding: 0 18px 48px;
-  }
-  .top-me .who,
-  .action-bar .add-label {
+  /* Theme and "add" are in the mobile bar, the account is in the menu. What is
+     left here is the search box, and nothing at all on the other pages. */
+  .action-bar > :not(.top-search) {
     display: none;
   }
-  .top-me {
-    padding-left: 10px;
+  .action-bar:not(:has(.top-search)) {
+    display: none;
+  }
+  .top-search {
+    max-width: none;
   }
 }
 
@@ -516,43 +568,16 @@ app-match-card {
     padding: 16px 14px max(40px, env(safe-area-inset-bottom));
   }
 
-  .rail {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    padding: 0 14px max(40px, env(safe-area-inset-bottom));
-  }
-
   .action-bar {
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
   }
 
-  .top-search {
-    order: -1;
-    flex: 1 0 100%;
-    max-width: none;
+  /* On the feed, the first job matters more than the page's tagline. */
+  .action-bar:has(.top-search) + .page-head {
+    margin: 0 0 10px;
   }
-
-  .action-bar .spacer {
+  .action-bar:has(.top-search) + .page-head .sub {
     display: none;
-  }
-
-  .action-bar > .btn-icon {
-    margin-left: auto;
-  }
-
-  .top-me {
-    padding-left: 0;
-    margin-left: 0;
-    border-left: 0;
-  }
-
-  .top-search input,
-  .field input,
-  .field select,
-  .field textarea {
-    font-size: 16px;
   }
 
   .page-head {
@@ -579,16 +604,6 @@ app-match-card {
   .pcard-head {
     gap: 12px;
   }
-
-  .kv {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 3px;
-  }
-
-  .kv b {
-    text-align: left;
-  }
 }
 
 @media (max-width: 420px) {
@@ -602,17 +617,7 @@ app-match-card {
     padding-right: 12px;
   }
 
-  .rail {
-    padding-left: 12px;
-    padding-right: 12px;
-  }
-
   .mobile-bar .brand {
     font-size: 19px;
-  }
-
-  .top-me .avatar {
-    width: 34px;
-    height: 34px;
   }
 }

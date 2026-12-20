@@ -70,7 +70,7 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
       <div class="modal-head">
         <div>
           <h3>Add a company</h3>
-          <p>Jobx reads the company's own ATS board — no scraping, no aggregators.</p>
+          <p>JobX reads the company's own careers board — no scraping, no aggregators.</p>
         </div>
         <button class="x-btn" type="button" aria-label="Close" (click)="close()">
           <app-icon name="x" />
@@ -137,7 +137,7 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
             </div>
 
             @if (mode() === 'NAME' && suggestions().length) {
-              <ul class="ac-suggestions" role="listbox" aria-label="Companies Jobx already tracks">
+              <ul class="ac-suggestions" role="listbox" aria-label="Companies JobX already tracks">
                 @for (option of suggestions(); track option.companyId) {
                   <li>
                     <button
@@ -218,7 +218,7 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
               <div>
                 @if (resolvingKnown()) {
                   <b>Loading {{ query() }}'s open roles…</b>
-                  <p>Jobx already tracks this board.</p>
+                  <p>JobX already tracks this board.</p>
                 } @else {
                   <b>Looking for {{ query() }}'s job board…</b>
                   <p>Checking their careers page and the job-board providers we support.</p>
@@ -266,13 +266,13 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
                     <!-- The count is the whole board (a live preview counts every
                          country), so it is not labelled "in India"; say what the
                          feed will hold instead (honesty, §7). -->
-                    <span class="ac-card-empty">Jobx only shows the roles located in India.</span>
+                    <span class="ac-card-empty">JobX only shows the roles located in India.</span>
                   }
                   <span class="ac-card-source">
                     <app-icon name="check" size="sm" />{{ sourceLabel(board) }}
                   </span>
                   @if (board.source === 'CRAWL') {
-                    <!-- No ATS behind this page: Jobx reads the page itself, so
+                    <!-- No ATS behind this page: JobX reads the page itself, so
                          say plainly that it can miss things (honesty, §7). -->
                     <span class="ac-card-empty">Crawled, so some roles may be missed.</span>
                   }
@@ -303,12 +303,12 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
                 <b>We can't watch this one yet.</b>
                 @if (crawlBlocked() === 'BOT_PROTECTED') {
                   <p>
-                    Their careers page is behind bot protection, and Jobx doesn't get around that.
+                    Their careers page is behind bot protection, and JobX doesn't get around that.
                     If they use a job board, pasting its direct link may work.
                   </p>
                 } @else if (crawlBlocked() === 'ROBOTS_DISALLOWED') {
                   <p>
-                    Their careers page asks automated readers not to visit it (robots.txt), so Jobx
+                    Their careers page asks automated readers not to visit it (robots.txt), so JobX
                     won't. If they use a job board, pasting its direct link may work.
                   </p>
                 } @else if (platformHint(); as hinted) {
@@ -320,7 +320,7 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
                     </p>
                   } @else {
                     <p>
-                      {{ query() }} uses {{ label(hinted) }}. Jobx can't watch
+                      {{ query() }} uses {{ label(hinted) }}. JobX can't watch
                       {{ label(hinted) }} boards yet.
                     </p>
                   }
@@ -332,7 +332,7 @@ type Step = 'input' | 'resolving' | 'confirm' | 'dead-end';
                 } @else {
                   <p>
                     We couldn't find a job board for “{{ query() }}”. Some careers portals aren't
-                    supported yet, so Jobx says so rather than pretending to watch them.
+                    supported yet, so JobX says so rather than pretending to watch them.
                   </p>
                 }
                 <p>We've noted the request — it helps us decide what to support next.</p>

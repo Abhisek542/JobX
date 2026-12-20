@@ -144,7 +144,7 @@ describe('companyStatusLine', () => {
     });
     expect(
       companyStatusLine(company({ status: 'UNSUPPORTED', atsPlatform: 'UNSUPPORTED' }), now),
-    ).toMatchObject({ dot: 'idle', text: 'Board has no public API', canCheck: false });
+    ).toMatchObject({ dot: 'idle', text: "JobX can't read this board", canCheck: false });
   });
 });
 

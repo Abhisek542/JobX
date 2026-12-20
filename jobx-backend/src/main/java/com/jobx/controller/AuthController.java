@@ -1,62 +1,55 @@
 package com.jobx.controller;
 
-import com.jobx.dto.*;
-import com.jobx.dto.LoginRequest;
-import com.jobx.dto.RegisterRequest;
+import com.jobx.dto.AuthResponse;
+import com.jobx.dto.GoogleSignInRequest;
 import com.jobx.entity.User;
 import com.jobx.repository.UserRepository;
+import com.jobx.security.GoogleTokenVerifier;
+import com.jobx.security.GoogleTokenVerifier.GoogleIdentity;
 import com.jobx.security.JwtService;
+import com.jobx.service.GoogleSignInService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.UUID;
 
+/**
+ * Google-only accounts (new-features-plan.md §1, decisions D4–D6). There is no
+ * password register or login: the page gets an ID token from Google Identity
+ * Services and trades it here for the same JobX JWT as before, so logout
+ * (tokens_valid_after) and every route guard work unchanged.
+ */
 @RestController
 @RequestMapping("/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
-    
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
+    private final GoogleTokenVerifier googleTokenVerifier;
+    private final GoogleSignInService googleSignInService;
     private final JwtService jwtService;
 
-    @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
-        if (userRepository.findByEmail(request.email()).isPresent()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "email already registered");
+    /**
+     * Sign in, or sign up on first use. 200 with the JobX token · 401 a token we
+     * won't accept · 409 the email belongs to another account · 429 rate limit ·
+     * 503 Google sign-in isn't configured or Google's keys can't be fetched.
+     *
+     * The token check (which may fetch Google's keys) runs before, not inside,
+     * the user transaction.
+     */
+    @PostMapping("/google")
+    public AuthResponse google(@Valid @RequestBody GoogleSignInRequest request) {
+        if (!googleTokenVerifier.isConfigured()) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Google sign-in is not configured on this server");
         }
-
-        User user = new User();
-        user.setEmail(request.email());
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user = userRepository.save(user);
-
-        return toAuthResponse(user);
-    }
-
-    @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-        User user = userRepository.findByEmail(request.email()).orElse(null);
-        // Same generic 401 whether the email doesn't exist or the password is wrong —
-        // don't let a caller distinguish "no such account" from "wrong password".
-        // An unknown email still pays for one bcrypt check against a dummy hash,
-        // so response time doesn't tell the two apart either (security audit #7).
-        String hash = user != null ? user.getPasswordHash() : dummyHash();
-        boolean matches = passwordEncoder.matches(request.password(), hash);
-        if (user == null || !matches) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "invalid email or password");
-        }
-
-        return toAuthResponse(user);
+        GoogleIdentity identity = googleTokenVerifier.verify(request.idToken());
+        return toAuthResponse(googleSignInService.signIn(identity));
     }
 
     /**
@@ -73,18 +66,6 @@ public class AuthController {
         }
         userRepository.revokeTokensIssuedBefore(user.getId(), Instant.now().truncatedTo(ChronoUnit.SECONDS));
     }
-
-    /** A real hash of a random value, made with the live encoder so its cost matches. */
-    private String dummyHash() {
-        String hash = dummyHash;
-        if (hash == null) {
-            hash = passwordEncoder.encode(UUID.randomUUID().toString());
-            dummyHash = hash;
-        }
-        return hash;
-    }
-
-    private volatile String dummyHash;
 
     private AuthResponse toAuthResponse(User user) {
         String token = jwtService.generateToken(user);

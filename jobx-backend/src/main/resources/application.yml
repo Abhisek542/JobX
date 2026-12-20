@@ -203,6 +203,12 @@ jobx:
     # cycle a single user can claim.
     max-watches-per-user: 50
   auth:
+    google:
+      # The OAuth 2.0 Web client id from Google Cloud Console
+      # (….apps.googleusercontent.com). Public, not a secret: the frontend ships
+      # the same value. Empty means POST /auth/google answers 503; prod refuses
+      # to start without it (ProdConfigValidator R11).
+      client-id: ${JOBX_GOOGLE_CLIENT_ID:}
     rate-limit:
       max-attempts: 10     # per IP per /auth/* endpoint per window
       window-seconds: 60

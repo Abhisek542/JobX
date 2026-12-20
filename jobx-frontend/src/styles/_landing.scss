@@ -1225,18 +1225,10 @@
     font-size: clamp(20px, 2.2vw, 26px);
     font-weight: 700;
     letter-spacing: -0.02em;
-    position: relative;
-    &::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      top: 52%;
-      height: 2px;
-      width: 0;
-      background: var(--lp-accent);
-      transition: width 0.6s cubic-bezier(0.6, 0, 0.2, 1);
-      transition-delay: calc(var(--i, 0) * 0.18s);
-    }
+    /* A real line-through, so every line of a wrapped promise is struck. */
+    text-decoration: line-through 2px transparent;
+    transition: text-decoration-color 0.6s ease;
+    transition-delay: calc(var(--i, 0) * 0.18s);
   }
   .lp-prom-x {
     width: 34px;
@@ -1251,8 +1243,8 @@
     transition-delay: calc(var(--i, 0) * 0.18s + 0.45s);
   }
   .lp-prom.in {
-    .lp-prom-t::after {
-      width: 100%;
+    .lp-prom-t {
+      text-decoration-color: var(--lp-accent);
     }
     .lp-prom-x {
       transform: scale(1);
@@ -1363,11 +1355,14 @@
     margin: 0;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     max-width: none;
     max-height: none;
     background: var(--scrim);
     backdrop-filter: blur(6px);
     display: none;
+    /* An automatic column grows to the card's 440px and runs off phones. */
+    grid-template-columns: minmax(0, 1fr);
     place-items: center;
     color: var(--text);
     &[open] {
@@ -1377,10 +1372,18 @@
     &::backdrop {
       background: transparent;
     }
+    /* /login and /register: there is no page behind the card to dim. */
+    &.page {
+      background: var(--lp-hero-bg);
+      backdrop-filter: none;
+    }
   }
   .lp-card {
     width: 440px;
     max-width: 100%;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 20px;
@@ -1434,28 +1437,6 @@
       color: var(--text);
     }
   }
-  .lp-tabs {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    background: var(--sunk);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    padding: 4px;
-    button {
-      height: 38px;
-      border: 0;
-      border-radius: 9px;
-      background: transparent;
-      color: var(--muted);
-      font-weight: 600;
-      font-size: 13.5px;
-      &[aria-selected='true'] {
-        background: var(--panel);
-        color: var(--text);
-        box-shadow: var(--sh-2);
-      }
-    }
-  }
   .lp-sub {
     margin: 6px 0 0;
     font-size: 14px;
@@ -1477,107 +1458,61 @@
       border: 1px solid color-mix(in srgb, var(--lp-bad) 30%, transparent);
     }
   }
-  .lp-form {
+  /* Google's own button (rendered by GIS into .lp-google). It is drawn at the
+     host's width (googleButtonWidth), so it lines up with the card's text. */
+  .lp-google {
+    min-height: 44px;
     display: flex;
-    flex-direction: column;
-    gap: 14px;
-    margin: 0;
-  }
-  .lp-fld {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    label {
-      font-size: 13px;
-      font-weight: 600;
-    }
-  }
-  .lp-box {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    height: 48px;
-    padding: 0 6px 0 14px;
-    background: var(--sunk);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    color: var(--faint);
-    transition:
-      border-color 0.15s,
-      box-shadow 0.15s;
-    &:focus-within {
-      border-color: var(--brand);
-      box-shadow: var(--ring);
-    }
-    &.invalid {
-      border-color: var(--lp-bad);
-      color: var(--lp-bad);
-    }
-    input {
-      flex: 1;
-      min-width: 0;
-      border: 0;
-      outline: 0;
-      background: transparent;
-      color: var(--text);
-      font: inherit;
-      font-size: 14.5px;
-      &::placeholder {
-        color: var(--faint);
-      }
-      &:focus-visible {
-        box-shadow: none;
-      }
-    }
-  }
-  .lp-eye {
-    width: 36px;
-    height: 36px;
-    border: 0;
-    border-radius: 9px;
-    background: transparent;
-    color: var(--faint);
-    display: grid;
-    place-items: center;
-    &:hover {
-      color: var(--text);
-    }
-  }
-  .lp-ferr {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--lp-bad);
-  }
-  .lp-submit {
-    height: 50px;
-    border: 0;
-    border-radius: 12px;
-    background: var(--brand-grad);
-    color: var(--on-brand);
-    font-weight: 650;
-    font-size: 15px;
-    display: flex;
-    align-items: center;
     justify-content: center;
-    gap: 8px;
-    box-shadow: var(--btn-glow);
-    &:disabled {
-      opacity: 0.7;
-      cursor: progress;
+    align-items: center;
+    /* Until GIS has drawn the button: a placeholder pill of the same size, so
+       nothing jumps and the card doesn't look empty while Google's script loads. */
+    &:empty::before {
+      content: '';
+      width: 100%;
+      max-width: 400px;
+      height: 40px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--line);
+      animation: lp-skeleton 1.4s ease-in-out infinite;
+    }
+    /* GIS's iframe document is light; under a dark page scheme the browser paints
+       it an opaque white backdrop (a white box around the pill). Matching the
+       scheme here keeps the iframe transparent in both themes. */
+    color-scheme: light;
+    &[aria-busy='true'] {
+      opacity: 0.6;
+      pointer-events: none;
     }
   }
-  .lp-alt {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
+  .lp-wait {
+    text-align: center;
     font-size: 13.5px;
     color: var(--muted);
-    button {
-      background: none;
-      border: 0;
-      color: var(--brand);
-      font-weight: 600;
-      padding: 8px 0;
+    margin: -6px 0 0;
+  }
+  .lp-note {
+    margin: 0;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--muted);
+  }
+  /* Sits right under .lp-note, as one block of small print. */
+  .lp-legal {
+    margin: -10px 0 0;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--faint);
+    a {
+      color: var(--muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      &:hover {
+        color: var(--text);
+      }
     }
   }
   .lp-boards {
@@ -1648,7 +1583,8 @@
       padding: 0 16px;
     }
     .lp-login {
-      display: none;
+      min-height: 44px;
+      white-space: nowrap;
     }
     .lp-nav .lp-wrap {
       gap: 12px;
@@ -1694,6 +1630,57 @@
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
+  /* Sign-in card on phones: less chrome around the card so the text column and
+     Google's button get the width (a 320px screen went from a 226px column to 256px). */
+  @media (max-width: 480px) {
+    .lp-modal {
+      padding: 12px;
+    }
+    .lp-card {
+      max-height: calc(100dvh - 24px);
+      padding: 22px 18px 18px;
+      gap: 16px;
+      border-radius: 18px;
+      h2 {
+        font-size: 23px;
+      }
+    }
+    .lp-sub {
+      font-size: 14px;
+    }
+  }
+  /* Short screens (a phone held sideways): keep the button above the fold by
+     dropping the board list, which is only decoration here. */
+  @media (max-height: 520px) {
+    .lp-card {
+      gap: 12px;
+      padding-top: 18px;
+      padding-bottom: 16px;
+    }
+    .lp-boards {
+      display: none;
+    }
+  }
+  /* Log in must stay reachable; the theme follows the device by default. */
+  @media (max-width: 350px) {
+    .lp-theme-btn {
+      display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .lp-x {
+      width: 44px;
+      height: 44px;
+    }
+    .lp-chip button {
+      position: relative;
+      &::after {
+        content: '';
+        position: absolute;
+        inset: -10px -8px;
+      }
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -1734,6 +1721,11 @@
   50% {
     transform: scale(1.06);
     opacity: 0.6;
+  }
+}
+@keyframes lp-skeleton {
+  50% {
+    opacity: 0.45;
   }
 }
 @keyframes lp-fade {

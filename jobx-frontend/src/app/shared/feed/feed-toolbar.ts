@@ -9,7 +9,7 @@ interface Pill {
 
 /** "Saved" is the SEEN status — the backend has no SAVED (frontend_constraints §1). */
 const PILLS: Pill[] = [
-  { key: 'ALL', label: 'All matches' },
+  { key: 'ALL', label: 'All' },
   { key: 'NEW', label: 'New' },
   { key: 'SEEN', label: 'Saved' },
   { key: 'APPLIED', label: 'Applied' },
@@ -39,7 +39,7 @@ const PILLS: Pill[] = [
               (click)="statusChange.emit(pill.key)"
             >
               {{ pill.label }}
-              <span class="n">{{ counts()[pill.key] }}</span>
+              <span class="n">{{ countsKnown() ? counts()[pill.key] : '–' }}</span>
             </button>
           }
         </div>
@@ -54,19 +54,21 @@ const PILLS: Pill[] = [
             type="button"
             [class.active]="!grouped()"
             [attr.aria-pressed]="!grouped()"
+            title="List"
             (click)="groupedChange.emit(false)"
           >
             <app-icon name="list" size="xs" />
-            List
+            <span class="lbl">List</span>
           </button>
           <button
             type="button"
             [class.active]="grouped()"
             [attr.aria-pressed]="grouped()"
+            title="By company"
             (click)="groupedChange.emit(true)"
           >
             <app-icon name="layers" size="xs" />
-            By company
+            <span class="lbl">By company</span>
           </button>
         </div>
 
@@ -77,28 +79,30 @@ const PILLS: Pill[] = [
             is the natural way to find one company among a screen of headers.
           -->
           <div class="sort-wrap">
+            <span class="sort-label" aria-hidden="true">Companies by</span>
             <select
               class="sort"
               aria-label="Order companies"
               [value]="groupOrder()"
               (change)="groupOrderChange.emit($any($event.target).value)"
             >
-              <option value="score">Companies by: Best match</option>
-              <option value="newest">Companies by: Newest</option>
-              <option value="name">Companies by: A–Z</option>
+              <option value="score">Best match</option>
+              <option value="newest">Newest</option>
+              <option value="name">A–Z</option>
             </select>
             <app-icon name="chevron-down" size="sm" />
           </div>
         } @else {
           <div class="sort-wrap">
+            <span class="sort-label" aria-hidden="true">Sort by</span>
             <select
               class="sort"
               aria-label="Sort matches"
               [value]="sort()"
               (change)="sortChange.emit($any($event.target).value)"
             >
-              <option value="score">Sort by: Best match</option>
-              <option value="newest">Sort by: Newest</option>
+              <option value="score">Best match</option>
+              <option value="newest">Newest</option>
             </select>
             <app-icon name="chevron-down" size="sm" />
           </div>
@@ -114,6 +118,8 @@ export class FeedToolbar {
   readonly groupOrder = input<GroupOrder>('score');
   /** Counts describe the whole feed, never the current page (uiux_plan.md §4). */
   readonly counts = input.required<Record<StatusFilter, number>>();
+  /** False until the feed has loaded: a 0 then would be a guess, so show a dash. */
+  readonly countsKnown = input(true);
 
   readonly statusChange = output<StatusFilter>();
   readonly sortChange = output<SortMode>();

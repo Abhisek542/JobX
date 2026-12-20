@@ -38,12 +38,12 @@ class GlobalExceptionHandlerTest {
     @Test
     void responseStatusExceptionKeepsStatusAndReason() {
         ResponseEntity<ApiError> response = handler.handleResponseStatus(
-                new ResponseStatusException(HttpStatus.CONFLICT, "email already registered"));
+                new ResponseStatusException(HttpStatus.CONFLICT, "email already taken"));
 
         assertEquals(409, response.getStatusCode().value());
         assertEquals(409, response.getBody().status());
         assertEquals("conflict", response.getBody().code());
-        assertEquals("email already registered", response.getBody().detail());
+        assertEquals("email already taken", response.getBody().detail());
     }
 
     @Test
@@ -126,7 +126,7 @@ class GlobalExceptionHandlerTest {
     void wrongMethodIs405WithAllowHeader() {
         ResponseEntity<ApiError> response = handler.handleFrameworkRejection(
                 new HttpRequestMethodNotSupportedException("GET", List.of("POST")),
-                request("GET", "/auth/login"));
+                request("GET", "/auth/google"));
 
         assertEquals(405, response.getStatusCode().value());
         assertEquals("method_not_allowed", response.getBody().code());
@@ -138,7 +138,7 @@ class GlobalExceptionHandlerTest {
     void methodNotSupportedWithNoSupportedMethodsHasNoAllowHeader() {
         ResponseEntity<ApiError> response = handler.handleFrameworkRejection(
                 new HttpRequestMethodNotSupportedException("TRACE"),
-                request("TRACE", "/auth/login"));
+                request("TRACE", "/auth/google"));
 
         assertEquals(405, response.getStatusCode().value());
         assertNull(response.getHeaders().getFirst(HttpHeaders.ALLOW));
@@ -160,7 +160,7 @@ class GlobalExceptionHandlerTest {
         ResponseEntity<ApiError> response = handler.handleFrameworkRejection(
                 new HttpMediaTypeNotSupportedException(MediaType.TEXT_PLAIN,
                         List.of(MediaType.APPLICATION_JSON)),
-                request("POST", "/auth/login"));
+                request("POST", "/auth/google"));
 
         assertEquals(415, response.getStatusCode().value());
         assertEquals("unsupported_media_type", response.getBody().code());

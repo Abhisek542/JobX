@@ -3,7 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { AuthModal } from '../landing/auth-modal';
 
 /**
- * Route entry point for the redesigned sign-in card.
+ * Route entry point for the sign-in card.
  *
  * AuthModal is also used by the public landing page. In this route it is
  * opened immediately and rendered inside the landing surface so it keeps the
