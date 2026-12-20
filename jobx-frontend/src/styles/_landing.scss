@@ -1499,6 +1499,22 @@
     line-height: 1.5;
     color: var(--muted);
   }
+  /* Sits right under .lp-note, as one block of small print. */
+  .lp-legal {
+    margin: -10px 0 0;
+    text-align: center;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--faint);
+    a {
+      color: var(--muted);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      &:hover {
+        color: var(--text);
+      }
+    }
+  }
   .lp-boards {
     display: flex;
     flex-wrap: wrap;

@@ -9,7 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { AppError } from '../../core/models/api-error.model';
 import { AuthStore } from '../../core/services/auth.store';
 import {
@@ -36,7 +36,7 @@ export type AuthMode = 'login' | 'register';
 @Component({
   selector: 'app-lp-auth-modal',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon],
+  imports: [Icon, RouterLink],
   template: `
     <dialog
       #dialog
@@ -81,6 +81,10 @@ export type AuthMode = 'login' | 'register';
 
         <p class="lp-note">
           New to JobX? Signing in with Google creates your account. No password to remember.
+        </p>
+        <p class="lp-legal">
+          By continuing, you agree to the <a routerLink="/terms">Terms of service</a> and
+          <a routerLink="/privacy">Privacy policy</a>.
         </p>
 
         <div class="lp-boards">
