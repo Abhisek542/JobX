@@ -545,6 +545,11 @@ behaviour described in the rest of this section are unchanged, except for these 
   with Google's own GIS button (`core/services/google-identity.service.ts`, client id in
   `environment*.ts` `googleClientId`). `/register` only changes the copy ("Sign up with
   Google"); the first sign-in creates the account. There are no password forms.
+- **Legal pages (2026-12-20):** `/privacy` and `/terms` (`features/legal/`, text in
+  `legal-content.ts`) are public, unguarded routes that Google's OAuth consent screen links to,
+  so publishing the app depends on them. Every statement must match the code: re-check that
+  file and bump `LEGAL_UPDATED` when stored data, browser storage keys, hosting providers or
+  email sending change.
 - **Default theme:** still follows the OS until the user toggles (user decision). Both
   themes are violet.
 

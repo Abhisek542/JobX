@@ -3,8 +3,8 @@ import { authGuard, guestGuard, guestMatch } from './core/guards/auth.guard';
 
 /**
  * /dashboard is the focused feed and the default redirect (uiux_plan.md §6).
- * Everything except the landing page and the two auth pages sits behind
- * authGuard and inside the shell.
+ * Everything except the landing page, the two auth pages and the two legal
+ * pages (/privacy, /terms) sits behind authGuard and inside the shell.
  */
 export const routes: Routes = [
   {
@@ -27,6 +27,19 @@ export const routes: Routes = [
     canActivate: [guestGuard],
     title: 'Create account · JobX',
     loadComponent: () => import('./features/auth/register.page').then((m) => m.RegisterPage),
+  },
+  {
+    // Public on purpose: Google's OAuth consent screen links to both.
+    path: 'privacy',
+    title: 'Privacy policy · JobX',
+    data: { doc: 'privacy' },
+    loadComponent: () => import('./features/legal/legal.page').then((m) => m.LegalPage),
+  },
+  {
+    path: 'terms',
+    title: 'Terms of service · JobX',
+    data: { doc: 'terms' },
+    loadComponent: () => import('./features/legal/legal.page').then((m) => m.LegalPage),
   },
   {
     path: '',

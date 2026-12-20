@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ThemeService } from '../../core/services/theme.service';
 import { Icon } from '../../shared/ui/icon';
 import { AuthModal, AuthMode } from './auth-modal';
@@ -33,7 +34,7 @@ const DAY_SHADES = 6;
 @Component({
   selector: 'app-landing-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, HeroRadar, ReceiptPlayground, WatchlistDemo, AuthModal],
+  imports: [Icon, HeroRadar, ReceiptPlayground, WatchlistDemo, AuthModal, RouterLink],
   host: {
     class: 'lp',
     '(window:scroll)': 'onScroll()',
@@ -137,10 +138,10 @@ const DAY_SHADES = 6;
           <span class="lp-eyebrow">NOTHING HIDDEN</span>
           <h2 id="lpRcTitle">Every score comes with a <span class="lp-serif">receipt.</span></h2>
           <p class="lp-muted">
-            Up to 70 points for keywords — 60 for a hit in the title, 40 for one in the
-            description, plus a small bonus for more — and up to 30 for experience, minus 10 for
-            every year outside your range. An exclude word in the title knocks a role out; one in
-            the description costs 20. No model in the loop: change the inputs and watch the maths.
+            Up to 70 points for keywords — 60 for a hit in the title, 40 for one in the description,
+            plus a small bonus for more — and up to 30 for experience, minus 10 for every year
+            outside your range. An exclude word in the title knocks a role out; one in the
+            description costs 20. No model in the loop: change the inputs and watch the maths.
           </p>
         </app-lp-receipt>
       </section>
@@ -329,6 +330,8 @@ const DAY_SHADES = 6;
         @for (l of navLinks; track l.id) {
           <a [href]="'#' + l.id" (click)="go($event, l.id)">{{ l.label }}</a>
         }
+        <a routerLink="/privacy">Privacy</a>
+        <a routerLink="/terms">Terms</a>
       </div>
     </footer>
 

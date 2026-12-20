@@ -66,6 +66,10 @@ describe('sign-in and create-account pages', () => {
       expect.any(Function),
     );
     expect(login.root.querySelector('input[type=password], form')).toBeNull();
+    const legal = [...login.root.querySelectorAll('.lp-legal a')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(legal).toEqual(['/terms', '/privacy']);
 
     const register = open(RegisterPage);
     await register.fixture.whenStable();

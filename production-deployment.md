@@ -199,7 +199,7 @@ Built 2026-11-21. Differs from the original plan in the JVM flags and the build 
    | `JOBX_CORS_ORIGINS` | `https://job-x-ten.vercel.app` |
    | `JOBX_CRAWLER_RENDER` | `false` |
    | `JOBX_CATALOG_CURATED` | `true` |
-   | `JOBX_GOOGLE_CLIENT_ID` | the OAuth 2.0 **Web** client id (`….apps.googleusercontent.com`) from Google Cloud Console → APIs & Services → Credentials. Authorized JavaScript origins: `https://job-x-ten.vercel.app` and `http://localhost:4200`; no redirect URIs. Public, not a secret; the same value goes in `jobx-frontend/src/environments/environment*.ts` (`googleClientId`). |
+   | `JOBX_GOOGLE_CLIENT_ID` | the OAuth 2.0 **Web** client id (`….apps.googleusercontent.com`) from Google Cloud Console → APIs & Services → Credentials. Authorized JavaScript origins: `https://job-x-ten.vercel.app` and `http://localhost:4200`; no redirect URIs. Public, not a secret; the same value goes in `jobx-frontend/src/environments/environment*.ts` (`googleClientId`). Before publishing the consent screen (Google Auth Platform → Audience → Publish app; in Testing only listed test users can sign in), fill Branding: home page `https://job-x-ten.vercel.app`, privacy policy `…/privacy`, terms of service `…/terms`, authorised domain `job-x-ten.vercel.app`. Leave the logo empty: uploading one requires Google's brand verification. |
 4. Create an API key (Account settings) → GitHub secret `RENDER_API_KEY`; service id (`srv-…`) → `RENDER_SERVICE_ID`.
 
 ### Vercel
